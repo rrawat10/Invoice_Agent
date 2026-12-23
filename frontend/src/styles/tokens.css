@@ -1,0 +1,96 @@
+/* Shared color roles for the application, native controls and portals. */
+:root {
+  color-scheme: light;
+  --background: #f6f7fa;
+  --sidebar: #f8f9fc;
+  --surface: #ffffff;
+  --elevated: #ffffff;
+  --subtle: #f3f5f9;
+  --foreground: #171c27;
+  --muted-foreground: #576479;
+  --border: #dfe4ec;
+  --separator: #e9edf3;
+  --input: #d2d9e5;
+  --primary: #3156c5;
+  --primary-hover: #2647a8;
+  --primary-foreground: #ffffff;
+  --link: #2d4fb1;
+  --hover: #f1f4fa;
+  --selected: #eaf0ff;
+  --selected-border: #d5e0fa;
+  --destructive: #a22f36;
+  --destructive-fill: #ae323c;
+  --destructive-hover: #922734;
+  --destructive-foreground: #ffffff;
+  --destructive-muted: #faedef;
+  --success: #22634c;
+  --success-muted: #e8f4ed;
+  --warning: #80500e;
+  --warning-muted: #fbf1df;
+  --information: #3154a9;
+  --information-muted: #edf2ff;
+  --neutral-muted: #edf0f5;
+  --ring: #3c60d5;
+  --overlay: rgb(22 32 54 / .39);
+  --shadow: 0 1px 2px rgb(20 32 55 / .035);
+  --shadow-elevated: 0 16px 60px rgb(24 35 60 / .15);
+  --radius: 9px;
+  --control-radius: 7px;
+  --duration: 150ms;
+  --header-height: 56px;
+  --page-pad: 28px;
+  --panel-pad: 19px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #111318;
+  --sidebar: #15171d;
+  --surface: #191c23;
+  --elevated: #20242d;
+  --subtle: #1e222b;
+  --foreground: #edf0f6;
+  --muted-foreground: #a6b0c2;
+  --border: #313644;
+  --separator: #2a2f3a;
+  --input: #424b5d;
+  --primary: #8ca7ff;
+  --primary-hover: #a8bcff;
+  --primary-foreground: #111b36;
+  --link: #9ab2ff;
+  --hover: #232a36;
+  --selected: #252f48;
+  --selected-border: #394d7e;
+  --destructive: #ffa1a5;
+  --destructive-fill: #f1959c;
+  --destructive-hover: #ffb3b8;
+  --destructive-foreground: #34151c;
+  --destructive-muted: #39272e;
+  --success: #8dd8b5;
+  --success-muted: #20352f;
+  --warning: #edc181;
+  --warning-muted: #372e24;
+  --information: #a7bcff;
+  --information-muted: #252f49;
+  --neutral-muted: #262b35;
+  --ring: #9cb5ff;
+  --overlay: rgb(5 7 12 / .66);
+  --shadow: 0 1px 2px rgb(0 0 0 / .12);
+  --shadow-elevated: 0 16px 60px rgb(0 0 0 / .34);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-card: var(--surface);
+  --color-popover: var(--elevated);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--selected);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+}

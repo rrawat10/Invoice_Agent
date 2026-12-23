@@ -15,7 +15,7 @@ export function DataTable<T>({ table, label, selectedId, onSelect, className = '
           aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}>
           {header.isPlaceholder ? null : header.column.getCanSort()
             ? <button type="button" className="sort-button" onClick={header.column.getToggleSortingHandler()}>
-              {flexRender(header.column.columnDef.header, header.getContext())}<SortIcon size={12} aria-hidden="true" />
+              {flexRender(header.column.columnDef.header, header.getContext())}<SortIcon className={sorted ? 'sort-active' : 'sort-available'} size={12} aria-hidden="true" />
             </button>
             : flexRender(header.column.columnDef.header, header.getContext())}
         </th>

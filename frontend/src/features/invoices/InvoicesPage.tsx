@@ -31,11 +31,11 @@ export function InvoicesPage() {
 
   return <div className="page-shell invoices-page">
     <PageHeader title="All invoices" description="Track balances, collection progress and customer conversations." action={all && <div className="heading-balance"><span>Total outstanding</span><strong>{money(all.reduce((sum, invoice) => sum + invoice.outstandingAmount, 0))}</strong></div>} />
-    <section className="surface" aria-label="Invoice records">
+    <section className="surface invoice-register" aria-label="Invoice records">
       <div className="records-toolbar">
         <div><h2>Invoice register</h2><p>{all ? `${filtered.length} of ${all.length} invoices` : 'All collection records'}</p></div>
         <div className="record-filters">
-          <SearchField value={q} onChange={value => change({ q: value })} label="Search invoices" placeholder="Invoice number or customer" />
+          <SearchField value={q} onChange={value => change({ q: value })} label="Search invoices" placeholder="Invoice or customer" />
           <label className="select-control"><SlidersHorizontal size={15} /><select aria-label="Invoice status" value={status} onChange={event => change({ status: event.target.value })}>
             <option value="">All statuses</option>{Object.entries(invoiceStatuses).map(([value, entry]) => <option key={value} value={value}>{entry.label}</option>)}
           </select></label>
@@ -49,6 +49,6 @@ export function InvoicesPage() {
         : filtered.length ? <InvoiceTable key={`${q}|${status}|${customer}`} invoices={filtered} selectedId={selected ?? undefined} onSelect={id => change({ invoice: id, tab: null }, false)} />
         : <EmptyState title={filtersActive ? 'No matching invoices' : 'No invoices yet'} action={filtersActive && <Button onClick={clear}>Clear filters</Button>}>{filtersActive ? 'Try a different search or filter.' : 'Imported invoices will appear here.'}</EmptyState>}
     </section>
-    {selected && <InvoiceDetailPanel id={selected} tab={tab} onTab={value => change({ tab: value === 'overview' ? null : value })} close={() => change({ invoice: null, tab: null })} />}
+    {selected && <InvoiceDetailPanel key={selected} id={selected} tab={tab} onTab={value => change({ tab: value === 'overview' ? null : value })} close={() => change({ invoice: null, tab: null })} />}
   </div>
 }

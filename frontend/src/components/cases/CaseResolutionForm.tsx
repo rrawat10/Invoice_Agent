@@ -45,7 +45,7 @@ export function CaseResolutionForm({ item, onResolved }: { item: ReviewCase; onR
 
   return <>
     <div className="case-actions">
-      {validActions.map((value, index) => <Button key={value} variant={index === 0 ? 'primary' : 'outline'} onClick={() => { form.reset(); setError(''); setSelection({ action: value, version: item.version }) }} disabled={mutation.isPending}>
+      {validActions.map((value, index) => <Button key={value} variant={index === 0 ? 'primary' : 'outline'} className={value === 'close_invoice' ? 'button-destructive-subtle' : undefined} onClick={() => { form.reset(); setError(''); setSelection({ action: value, version: item.version }) }} disabled={mutation.isPending}>
         {decisions[value].label}{index === 0 && <ArrowRight size={15} aria-hidden="true" />}
       </Button>)}
     </div>

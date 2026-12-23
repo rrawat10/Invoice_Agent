@@ -1,0 +1,67 @@
+import { expect, test } from '@playwright/test'
+
+test('appearance follows the system and explicit overrides survive reload and demo reset', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/settings')
+  const root = page.locator('html')
+  const preference = page.getByRole('combobox', { name: 'Color theme' })
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await expect(preference).toHaveValue('system')
+
+  await preference.selectOption('light')
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  await page.reload()
+  await expect(preference).toHaveValue('light')
+  await expect(root).toHaveAttribute('data-theme', 'light')
+
+  await preference.selectOption('dark')
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Reset demo data' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Reset demo data' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.reload()
+  await expect(preference).toHaveValue('dark')
+
+  await preference.selectOption('system')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+})
+
+test('dark-mode controls support reviewing evidence and resolving a dispute', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
+  const root = page.locator('html')
+  await expect(root).toHaveCSS('color-scheme', 'dark')
+  const decision = page.getByRole('button', { name: 'Resolve dispute and resume' })
+  for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768]]) {
+    await page.setViewportSize({ width, height })
+    await expect(decision).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('searchbox', { name: 'Search cases' }).fill('INV-103')
+  await page.getByRole('button', { name: 'INV-103', exact: true }).click()
+  await expect(page.getByText('fixture/reply-1')).toBeVisible()
+  await page.getByRole('button', { name: 'Resolve dispute and resume' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveCSS('background-color', 'rgb(32, 36, 45)')
+  await dialog.getByLabel(/Resolution note/).fill('Credit note approved in dark mode.')
+  await dialog.getByRole('button', { name: 'Confirm decision' }).click()
+  await expect(page.getByText('Decision recorded', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-sonner-toaster]')).toHaveAttribute('data-sonner-theme', 'dark')
+  await expect(page.getByLabel('7 open cases')).toBeVisible()
+  await page.getByRole('link', { name: 'All invoices' }).click()
+  await page.getByRole('searchbox', { name: 'Search invoices' }).fill('INV-103')
+  await expect(page.getByRole('row').filter({ hasText: 'INV-103' }).getByText('Chasing')).toBeVisible()
+})
+
+test('applies the saved theme before the application bundle runs', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.addInitScript(() => localStorage.setItem('ledger:color-theme', 'dark'))
+  await page.route('**/src/main.tsx', route => route.abort())
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('heading', { name: 'Needs attention' })).toHaveCount(0)
+})

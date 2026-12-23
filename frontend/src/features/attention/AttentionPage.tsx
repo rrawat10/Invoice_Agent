@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { SortingState } from '@tanstack/react-table'
-import { ClipboardList, Wallet } from 'lucide-react'
+import { ListFilter } from 'lucide-react'
 import { useAdapter } from '../../app/adapter'
 import { useMedia } from '../../app/use-media'
 import { useUrlState } from '../../app/use-url-state'
@@ -25,7 +25,7 @@ export function AttentionPage() {
   const api = useAdapter()
   const [sorting, setSorting] = useState<SortingState>([{ id: 'escalated', desc: true }])
   const { params, change } = useUrlState()
-  const wide = useMedia('(min-width: 1080px)')
+  const wide = useMedia('(min-width: 980px)')
   const cases = useQuery(queries(api).cases)
   const invoices = useQuery(queries(api).invoices)
   const q = params.get('q') ?? ''
@@ -56,18 +56,18 @@ export function AttentionPage() {
   const pending = cases.isPending || invoices.isPending
   const clear = () => change({ q: null, filter: null, case: null })
   const queue = <section className="queue-card surface" aria-labelledby="queue-title">
-    <div className="queue-toolbar"><div><h2 id="queue-title">Review queue</h2><p>{pending ? 'Loading cases…' : `${filtered.length} ${filter === 'resolved' ? 'resolved' : 'open'} ${filtered.length === 1 ? 'case' : 'cases'}`}</p></div>
-      <SearchField value={q} onChange={value => change({ q: value, case: null })} label="Search cases" placeholder="Invoice, customer, ref." />
+    <div className="queue-toolbar"><h2 id="queue-title">Review queue</h2>
+      <SearchField value={q} onChange={value => change({ q: value, case: null })} label="Search cases" placeholder="Invoice, name, ref." />
     </div>
-    <div className="mobile-case-filter">
+    <label className="mobile-case-filter">
+      <ListFilter size={16} aria-hidden="true" />
       <select aria-label="Case filter" value={filter} onChange={event => change({ filter: event.target.value === 'open' ? null : event.target.value, case: null })}>
         {filters.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
       </select>
-      <span>Swipe table for more columns</span>
-    </div>
+    </label>
     <div className="queue-filters" role="group" aria-label="Case filters">
-      {filters.map(entry => <button key={entry.id} type="button" aria-pressed={filter === entry.id} onClick={() => change({ filter: entry.id === 'open' ? null : entry.id, case: null })}>
-        {entry.label}{entry.id === 'open' && cases.data && <span>{openCases.length}</span>}
+      {filters.map(entry => <button key={entry.id} type="button" aria-label={entry.label} aria-pressed={filter === entry.id} onClick={() => change({ filter: entry.id === 'open' ? null : entry.id, case: null })}>
+        {entry.id === 'open' ? 'Open' : entry.id === 'resolved' ? 'Resolved' : entry.id === 'payment_claim' ? 'Payments' : entry.label}
       </button>)}
     </div>
     {failure ? <ErrorState error={failure} retry={() => Promise.all([cases.refetch(), invoices.refetch()])} /> : pending ? <TableSkeleton label="Loading review queue" />
@@ -82,17 +82,17 @@ export function AttentionPage() {
 
   if (detail && !wide) return <div className="page-shell mobile-detail-page">{detail}</div>
   return <div className="page-shell attention-page">
-    <PageHeader title="Needs attention" description="Review collection exceptions that need a human decision." />
-    <div className="attention-metrics surface" aria-label="Review queue summary">
-      <div className="metric"><span className="metric-icon metric-blue"><ClipboardList size={20} strokeWidth={1.8} /></span><div><span>Open review cases</span><strong>{cases.data ? openCases.length : '—'}</strong></div></div>
-      <div className="metric"><span className="metric-icon metric-slate"><Wallet size={20} strokeWidth={1.8} /></span><div><span>Outstanding under review</span><strong>{exposure !== undefined && cases.data ? money(exposure) : '—'}</strong></div></div>
-      <div className="metric-context">Balances in INR</div>
-    </div>
+    <PageHeader title="Needs attention" description="Review exceptions before collections can proceed." action={
+      <dl className="attention-metrics" aria-label="Review queue summary">
+        <div className="metric"><dt>Open cases</dt><dd>{cases.data ? openCases.length : '—'}</dd></div>
+        <div className="metric"><dt>Balance under review</dt><dd>{exposure !== undefined && cases.data ? money(exposure) : '—'}</dd></div>
+      </dl>
+    } />
     {detail
-      ? <ResizablePanelGroup className="review-layout">
-        <ResizablePanel id="queue" defaultSize="58%" minSize="380px">{queue}</ResizablePanel>
+      ? <ResizablePanelGroup className="review-layout review-split" style={{ height: 'var(--review-height)' }}>
+        <ResizablePanel id="queue" defaultSize="55%" minSize="370px">{queue}</ResizablePanel>
         <ResizableHandle />
-        <ResizablePanel id="detail" defaultSize="42%" minSize="360px">{detail}</ResizablePanel>
+        <ResizablePanel id="detail" defaultSize="45%" minSize="365px">{detail}</ResizablePanel>
       </ResizablePanelGroup>
       : <div className="review-layout review-single">{queue}</div>}
   </div>

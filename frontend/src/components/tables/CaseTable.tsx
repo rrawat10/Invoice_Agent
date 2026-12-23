@@ -15,8 +15,11 @@ export function CaseTable({ rows, selectedId, onSelect, sorting, onSortingChange
   rows: QueueRow[]; selectedId?: string; onSelect: (id: string) => void; sorting: SortingState; onSortingChange: OnChangeFn<SortingState>
 }) {
   const columns = [
-    column.accessor(row => row.invoice.number, { id: 'number', header: 'Invoice', cell: ({ row, getValue }) => <button className="row-link" aria-current={selectedId === row.id ? 'true' : undefined} onClick={() => onSelect(row.id)}>{getValue()}</button> }),
-    column.accessor(row => row.invoice.customer.name, { id: 'customer', header: 'Customer', cell: info => <span className="customer-cell">{info.getValue()}</span> }),
+    column.accessor(row => row.invoice.number, { id: 'number', header: () => <><span className="queue-full-label">Invoice</span><span className="queue-compact-label">Invoice / customer</span></>, cell: ({ row, getValue }) => <div className="queue-record">
+      <button type="button" title={getValue()} className="row-link" aria-current={selectedId === row.id ? 'true' : undefined} onClick={() => onSelect(row.id)}>{getValue()}</button>
+      <span className="queue-record-customer" title={row.original.invoice.customer.name}>{row.original.invoice.customer.name}</span>
+    </div> }),
+    column.accessor(row => row.invoice.customer.name, { id: 'customer', header: 'Customer', cell: info => <span className="customer-cell" title={info.getValue()}>{info.getValue()}</span> }),
     column.accessor(row => row.invoice.outstandingAmount, { id: 'outstanding', header: 'Outstanding', cell: info => <span className="amount">{money(info.getValue())}</span> }),
     column.accessor(row => reasons[row.item.reason].label, { id: 'reason', header: 'Reason', cell: ({ row }) => { const reason = reasons[row.original.item.reason]; return <Badge tone={reason.tone} dot>{reason.label}</Badge> } }),
     column.accessor(row => Date.parse(row.item.escalatedAt), { id: 'escalated', header: 'Escalated', cell: ({ row }) => <time dateTime={row.original.item.escalatedAt} title={stamp(row.original.item.escalatedAt)}>{short(row.original.item.escalatedAt)}</time> }),
