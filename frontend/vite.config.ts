@@ -45,7 +45,13 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/assignment.local.json', '**/assignment-private/**'] } },
+    server: {
+      proxy: env.LEDGER_DEV_PROXY ? { '/api': { target: env.LEDGER_DEV_PROXY, changeOrigin: false } } : undefined,
+      fs: { deny: [
+        '.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/assignment.local.json', '**/assignment-private/**',
+        '**/.ledger-private/**', '**/client_secret*.json', '**/*oauth-token*.json',
+      ] },
+    },
     test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], include: ['src/**/*.test.{ts,tsx}'] },
   }
 })

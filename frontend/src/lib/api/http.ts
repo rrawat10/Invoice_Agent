@@ -35,6 +35,9 @@ export class HttpAdapter implements DataAdapter {
 
   invoices = (signal?: AbortSignal) => this.send<Invoice[]>('/invoices', { signal })
   invoice = (id: string, signal?: AbortSignal) => this.send<Invoice>(`/invoices/${encodeURIComponent(id)}`, { signal })
+  activate = (id: string, input: { version: number; recipient?: string }) => this.send<Invoice>(`/invoices/${encodeURIComponent(id)}/activate`, {
+    method: 'POST', body: JSON.stringify(input),
+  })
   messages = (id: string, signal?: AbortSignal) => this.send<EmailMessage[]>(`/invoices/${encodeURIComponent(id)}/messages`, { signal })
   invoiceActivity = (id: string, signal?: AbortSignal) => this.send<ActivityEvent[]>(`/invoices/${encodeURIComponent(id)}/activity`, { signal })
   cases = (signal?: AbortSignal) => this.send<ReviewCase[]>('/cases', { signal })

@@ -3,18 +3,18 @@ export type CaseReason = 'payment_claim' | 'dispute' | 'missed_promise' | 'no_re
 export type CaseResolution = 'confirm_payment' | 'payment_not_received' | 'resolve_dispute' | 'resume_collection' | 'close_invoice'
 export type Actor = 'agent' | 'system' | 'human'
 export type EventType =
-  | 'invoice_imported' | 'agent_run_started' | 'reminder_sent' | 'reply_received'
+  | 'invoice_imported' | 'agent_run_started' | 'reminder_sent' | 'reminder_simulated' | 'reply_received'
   | 'promise_recorded' | 'dispute_detected' | 'payment_verification_requested'
   | 'collection_paused' | 'followup_scheduled' | 'promise_missed' | 'invoice_escalated'
   | 'decision_recorded' | 'collection_resumed' | 'payment_confirmed' | 'invoice_closed'
-  | 'agent_operation_failed' | 'settings_updated' | 'agent_paused'
+  | 'agent_operation_failed' | 'settings_updated' | 'agent_paused' | 'collection_sequence_completed'
 export interface Customer { id: string; name: string; contactName: string; email: string }
 export interface ScheduledAction { label: string; scheduledAt: string }
 export interface CollectionStage {
   id: string
   label: string
   day: number
-  state: 'scheduled' | 'sent' | 'paused' | 'cancelled' | 'failed'
+  state: 'scheduled' | 'sent' | 'simulated' | 'paused' | 'cancelled' | 'failed'
   at: string | null
 }
 export interface PaymentPromise {
@@ -45,6 +45,7 @@ export interface EmailMessage {
   invoiceIds: string[]
   direction: 'inbound' | 'outbound'
   sender: string
+  recipient?: string | null
   subject: string
   body: string
   sentAt: string

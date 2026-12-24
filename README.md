@@ -1,54 +1,75 @@
 # Ledger · Collections
 
-Ledger is the frontend for ProcWing AI’s accounts receivable assignment. It brings disputed invoices, claimed payments, missed promises and unanswered final notices into a review queue. Reviewers can inspect the source email, make a case-specific decision and see the outcome in the invoice register and business activity history.
+Ledger reviews replies to overdue invoice reminders. PostgreSQL owns invoices, jobs and business history. A bounded Gemini agent investigates replies with read-only tools. FastAPI validates state changes and gives reviewers control over payment confirmation, disputes and closing invoices.
 
-## Run locally
+## Start Ledger
 
-Requires Node.js 22.12+ and npm. The lockfile and CI use npm.
+Requires Python 3.12+, uv, Node.js 22.12+, npm and PostgreSQL. Run the three services on loopback for the private assignment walkthrough.
+
+```sh
+cd backend
+uv sync --locked
+cp -n .env.example .env
+chmod 600 .env
+uv run alembic upgrade head
+uv run python -m ledger.cli import /absolute/path/to/followup-agent-assignment
+uv run uvicorn ledger.api:app --host 127.0.0.1 --port 8002
+```
+
+Before migrating, set `DATABASE_URL` in `backend/.env`. For hosted Supabase use the **Session pooler** connection string. Percent-encode the password component and set `sslrootcert` in the URI when your system needs the downloaded Supabase CA. The backend requires certificate and hostname verification for Supabase hosts. Ledger creates its own schema. Keep it out of the Supabase Data API exposed-schema list.
+
+From two more terminals:
+
+```sh
+cd backend
+uv run python -m ledger.cli worker
+```
 
 ```sh
 cd frontend
 npm ci
-npm run dev
+VITE_DATA_MODE=live VITE_API_BASE_URL=/api LEDGER_DEV_PROXY=http://127.0.0.1:8002 npm run dev -- --host 127.0.0.1
 ```
 
-Open the URL printed by Vite. The default is the **synthetic demo**, with no mailbox, LLM or backend connection. All actions in this mode are simulations. Changes persist in the current browser. **Settings → Reset demo data** restores the initial state.
+Open the loopback URL printed by Vite. The Vite proxy keeps API requests on the same origin. By default, the worker is paused and real outbound delivery is disabled. Start processing from **Settings**. Open a pending invoice and choose **Activate collections** to schedule it. Imported invoices stay pending until individually activated.
 
-## Use the supplied dataset privately
+To view the existing synthetic frontend demo without a backend, run `npm run dev` from `frontend/` without the live environment variables. It uses local browser state. The assignment import above validates the original **43 invoices, 20 customers and ₹98,88,360**, and repeated imports preserve existing financial state.
 
-Extract the provided archive into a directory outside the repository. From `frontend/`:
+## Authorize Gmail and enable real delivery
+
+1. Keep the downloaded desktop OAuth client JSON in `.ledger-private/client_secret.json`. Configure `GMAIL_AGENT_ACCOUNT`, `GMAIL_CUSTOMER_ACCOUNT`, and `ALLOWED_TEST_RECIPIENTS` in `backend/.env`. Use only owned test inboxes and enable the Gmail API in the OAuth client’s Google Cloud project. If the consent screen is in testing, add both accounts as test users.
+2. Run these commands on a trusted machine where you can complete the browser consent. The redirect returns to `localhost:8086`. Each command verifies the Google mailbox and writes a separate private OAuth token file.
+
+   ```sh
+   cd backend
+   uv run python -m ledger.cli authorize agent
+   uv run python -m ledger.cli authorize customer
+   ```
+
+3. Set `GOOGLE_API_KEY` through a private environment binding or the ignored backend `.env`. Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` if tracing is desired. The default Gemini model is configurable.
+4. Verify **Settings → Mailbox integration** shows a successful sync. Set `OUTBOUND_EMAIL_ENABLED=true` in the backend environment and restart both FastAPI and the worker. In **Settings**, optionally choose accelerated timing before activation. Select an unstarted invoice and the authorized test inbox. Start processing if paused.
+
+Once Gmail has received the reminder, a second controlled account can send one selected sample:
 
 ```sh
-npm run import:assignment -- /absolute/path/to/followup-agent-assignment
-VITE_MOCK_DATASET=assignment npm run dev -- --host 127.0.0.1
+cd backend
+uv run python -m ledger.cli demo-reply /absolute/path/to/followup-agent-assignment --sample NUMBER --invoice INV-NUMBER --send
 ```
 
-Open the server using its loopback address. The import reads `invoices.csv`, `sample_replies.md` and `playbook.json`. It verifies consistent invoice IDs and creates an ignored file. Vite serves it through a loopback-only development endpoint and excludes it from production builds. The supplied archive contains 43 invoices, 20 customers, 41 example replies, and ₹98,88,360 in original balances. Cases, timestamps, promised deadlines and historical delivery states are scripted demonstration context. A reply in the archive can describe an alternative to the active simulated history for that invoice. Use a local browser profile for private data and clear its site storage when finished.
+The command uses the customer mailbox’s own thread and message IDs. It reads the resulting Ledger outcome after the normal worker processes the reply. The runtime worker uses only the agent token. Keep both OAuth token files, actual credentials and the assignment directory out of Git.
 
-## Connect to FastAPI
+## Checks and walkthrough
 
-Copy `frontend/.env.example` to `frontend/.env.local` and set:
-
-```dotenv
-VITE_DATA_MODE=live
-VITE_API_BASE_URL=/api
+```sh
+cd backend
+uv sync --locked
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check ledger
+LEDGER_TEST_DATABASE_URL=postgresql://ledger:ledger@127.0.0.1:55432/ledger uv run python -m pytest
 ```
 
-For local cross-origin development, the base can be `http://127.0.0.1:8000/api` with narrowly configured backend CORS. The HTTP adapter uses same-origin credentials only. Serve the frontend and API on the same origin for authenticated use, and configure SPA fallback for page routes while routing `/api` to FastAPI. Live mode displays connection and API errors when the service is unavailable.
-
-FastAPI, Gmail integration, scheduler, PostgreSQL, and Langfuse instrumentation are outside this frontend. The simulator runs deterministic scenarios on demand and displays schedules at the configured scale. It does not execute timers, ingest emails or run an AI agent. The initial lists use client-side sorting and filtering and are sized for the assignment dataset.
-
-## Architecture
-
-- `frontend/src/features/` contains the review queue, invoice register, activity and settings.
-- `frontend/src/components/` contains shared controls, financial tables, invoice detail and conversation views.
-- `frontend/src/lib/api/` defines the data boundary, with separate mock and HTTP adapters. `frontend/src/types/domain.ts` defines their shared contract.
-- `frontend/src/lib/query/` owns cached server state, visible-tab polling and mutation invalidation. The same invalidation entry point can support future server-sent events.
-- `docs/` holds the [FastAPI contract](docs/frontend-api-contract.md) and [UI design notes](docs/ui-design.md).
-
-PostgreSQL is the future authoritative store. FastAPI business services validate decisions and return the updated state. Optional Langfuse URLs are passed through the business API for authorized viewers. The browser has no direct access to the database, Gmail or the model.
-
-## Check and build
+`LEDGER_TEST_DATABASE_URL` must point to a disposable local PostgreSQL instance. Set `LEDGER_ASSIGNMENT_TEST_DIR` to add the private dataset check. See [evaluation commands and measured results](docs/evaluation.md) and the [frontend HTTP contract](docs/frontend-api-contract.md).
 
 ```sh
 cd frontend
@@ -61,8 +82,6 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Use `PLAYWRIGHT_CHROMIUM_PATH=/path/to/chromium npm run test:e2e` with an installed compatible Chromium. CI runs the locked install, type check, lint, unit tests, build and browser tests. The live-mode browser test deliberately makes the API unavailable.
+For the interview, activate one invoice in accelerated mode, open the reminder in the customer inbox, submit a dispute from Gmail, review its source and resolve it in Ledger. Finish with the business activity record and the authorized Langfuse trace. Use a separate untouched invoice for the silence sequence. [Architecture, operational limits and troubleshooting](docs/backend-architecture.md)
 
-## Publish privately
-
-The selected `rrawat10/Invoice_Agent` remote is public. Keep the work local until you have created a **private** GitHub repository named `procwing-followup-agent`. With the implementation committed and the private destination verified, add that URL as a separate remote and push the local branch there. Keep the assignment archive, generated private dataset, build output, screenshots and credentials outside Git.
+Keep the public `Invoice_Agent` remote separate from private assignment data and credentials. The private local demonstration is loopback-based. For remote use, put both the frontend and API behind the same HTTPS origin and access control. The backend can enforce HTTP Basic reviewer access via `LEDGER_API_PASSWORD`. Production identity, finer-grained roles, monitoring and deployment remain separate work.

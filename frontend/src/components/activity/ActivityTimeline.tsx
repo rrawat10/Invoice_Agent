@@ -11,7 +11,7 @@ function eventMarker(event: ActivityEvent) {
     case 'payment_verification_requested': return { Icon: WalletIcon, tone: 'blue' }
     case 'decision_recorded': case 'payment_confirmed': return { Icon: CheckCircleIcon, tone: 'green' }
     case 'invoice_imported': case 'invoice_closed': return { Icon: ReceiptIcon, tone: 'neutral' }
-    case 'reply_received': case 'reminder_sent': return { Icon: EnvelopeSimpleIcon, tone: 'neutral' }
+    case 'reply_received': case 'reminder_sent': case 'reminder_simulated': return { Icon: EnvelopeSimpleIcon, tone: 'neutral' }
     case 'followup_scheduled': case 'promise_recorded': return { Icon: CalendarDotsIcon, tone: 'neutral' }
     case 'collection_paused': case 'agent_paused': return { Icon: PauseIcon, tone: 'neutral' }
     case 'collection_resumed': case 'agent_run_started': return { Icon: PlayIcon, tone: 'neutral' }

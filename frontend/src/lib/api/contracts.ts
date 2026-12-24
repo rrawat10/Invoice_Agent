@@ -12,6 +12,7 @@ export interface DataAdapter {
   readonly datasetLabel?: string
   invoices(signal?: AbortSignal): Promise<Invoice[]>
   invoice(id: string, signal?: AbortSignal): Promise<Invoice>
+  activate?(id: string, input: { version: number; recipient?: string }): Promise<Invoice>
   messages(id: string, signal?: AbortSignal): Promise<EmailMessage[]>
   invoiceActivity(id: string, signal?: AbortSignal): Promise<ActivityEvent[]>
   cases(signal?: AbortSignal): Promise<ReviewCase[]>

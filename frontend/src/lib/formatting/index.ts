@@ -38,12 +38,12 @@ export const allowedDecisions: Record<CaseReason, CaseResolution[]> = {
 }
 
 export const eventLabels: Record<EventType, string> = {
-  invoice_imported: 'Invoice imported', agent_run_started: 'Agent run started', reminder_sent: 'Reminder sent',
+  invoice_imported: 'Invoice imported', agent_run_started: 'Agent run started', reminder_sent: 'Reminder sent', reminder_simulated: 'Reminder simulated',
   reply_received: 'Customer reply received', promise_recorded: 'Payment promise recorded', dispute_detected: 'Dispute detected',
   payment_verification_requested: 'Payment verification requested', collection_paused: 'Collection paused',
   followup_scheduled: 'Follow-up scheduled', promise_missed: 'Promise deadline missed', invoice_escalated: 'Invoice escalated',
   decision_recorded: 'Human decision recorded', collection_resumed: 'Collection resumed', payment_confirmed: 'Payment confirmed',
-  invoice_closed: 'Invoice closed', agent_operation_failed: 'Agent operation failed', settings_updated: 'Settings updated', agent_paused: 'Agent paused',
+  invoice_closed: 'Invoice closed', agent_operation_failed: 'Agent operation failed', settings_updated: 'Settings updated', agent_paused: 'Agent paused', collection_sequence_completed: 'Collection sequence completed',
 }
 
 export function interval(seconds: number) {

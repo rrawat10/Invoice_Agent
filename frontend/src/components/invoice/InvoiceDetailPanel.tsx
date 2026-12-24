@@ -7,6 +7,7 @@ import { useAdapter } from '../../app/adapter'
 import { queries } from '../../lib/query'
 import { ActivityTimeline } from '../activity/ActivityTimeline'
 import { Button, ErrorState, StatusBadge, TableSkeleton } from '../ui/primitives'
+import { CollectionActivation } from './CollectionActivation'
 import { ConversationThread, InvoiceOverview, InvoiceSummary } from './InvoiceDetails'
 
 const tabs = ['overview', 'conversation', 'history']
@@ -43,7 +44,7 @@ export function InvoiceDetailPanel({ id, tab, onTab, close, docked }: {
       <div className="drawer-summary"><InvoiceSummary invoice={invoice.data} /></div>
       <Tabs.Root value={selectedTab} onValueChange={onTab} className="drawer-tabs">
         <Tabs.List className="tabs-list" aria-label="Invoice detail views">{tabs.map(value => <Tabs.Trigger value={value} key={value}>{value[0].toUpperCase() + value.slice(1)}</Tabs.Trigger>)}</Tabs.List>
-        <Tabs.Content value="overview" className="drawer-body"><InvoiceOverview invoice={invoice.data} /></Tabs.Content>
+        <Tabs.Content value="overview" className="drawer-body"><InvoiceOverview invoice={invoice.data} />{api.activate && invoice.data.status === 'pending' && <CollectionActivation invoice={invoice.data} activate={api.activate} />}</Tabs.Content>
         <Tabs.Content value="conversation" className="drawer-body">
           {messages.isError ? <ErrorState error={messages.error} retry={messages.refetch} /> : messages.isPending ? <TableSkeleton label="Loading conversation" /> : <ConversationThread messages={messages.data} />}
         </Tabs.Content>

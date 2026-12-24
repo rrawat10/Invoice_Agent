@@ -42,7 +42,7 @@ export function EmailMessage({ message, compact = false }: { message: Message; c
         {message.direction === 'inbound' ? 'Received' : 'Sent'}
       </span>}
     </div>
-    <div className="email-top"><span><span className="muted">From</span> {message.sender}</span><time dateTime={message.sentAt}>{stamp(message.sentAt)}</time></div>
+    <div className="email-top"><span><span className="muted">From</span> {message.sender}{message.recipient && <> <span className="muted">to</span> {message.recipient}</>}</span><time dateTime={message.sentAt}>{stamp(message.sentAt)}</time></div>
     <p className="email-body">{message.body}</p>
     {message.attachments.length > 0 && <ul className="attachment-list" aria-label="Attachment metadata">{message.attachments.map((file, index) => <li key={`${file.name}-${index}`}><Paperclip size={14} />{file.name}{file.contentType ? ` · ${file.contentType}` : ''}{file.sizeBytes === undefined ? '' : ` · ${Math.ceil(file.sizeBytes / 1024)} KB`}</li>)}</ul>}
     {!compact && message.invoiceIds.length > 1 && <div className="message-linked">Linked invoices <span>{message.invoiceIds.join(', ')}</span></div>}

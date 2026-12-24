@@ -224,3 +224,7 @@
   .timing-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .timing-form label:first-child { grid-column: 1 / -1; }
 }
+
+.invoice-activation {
+  margin-top: 16px;
+}

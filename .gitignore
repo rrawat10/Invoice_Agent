@@ -11,3 +11,10 @@ artifacts/
 *.zip
 assignment-private/
 frontend/src/fixtures/assignment.local.json
+backend/.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.ledger-private/
+client_secret*.json
+*oauth-token*.json
