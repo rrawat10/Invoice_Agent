@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clock, FlaskConical, Mail, Play, RotateCcw, Timer } from 'lucide-react'
+import { ArrowCounterClockwiseIcon, ClockIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -20,6 +21,15 @@ const timingSchema = z.object({
   graceDays: z.number().int().min(1).max(30),
 })
 
+function SettingsSection({ id, title, description, children }: {
+  id: string; title: string; description?: string; children: ReactNode
+}) {
+  return <section className="settings-section" id={id} aria-labelledby={`${id}-title`}>
+    <div className="settings-intro"><h2 id={`${id}-title`}>{title}</h2>{description && <p>{description}</p>}</div>
+    <div className="settings-content">{children}</div>
+  </section>
+}
+
 function TimingSettings({ settings }: { settings: AgentSettings }) {
   const api = useAdapter()
   const client = useQueryClient()
@@ -36,14 +46,14 @@ function TimingSettings({ settings }: { settings: AgentSettings }) {
       }
     },
   })
-  return <section className="surface settings-card">
-    <div className="settings-title"><span className="settings-icon"><Timer size={19} /></span><div><h2>Collection playbook</h2><p>Reminder timing and final response grace period.</p></div></div>
+  return <SettingsSection id="schedule" title="Collection playbook" description="Review the reminder sequence and adjust its timing.">
     <ol className="schedule-grid">
       {settings.playbook.map(stage => {
         const delay = settings.schedule.find(item => item.id === stage.id)
-        return <li key={stage.id}><span>Day {stage.day}</span><strong>{stage.label}</strong><small><Clock size={13} /> {delay ? interval(delay.delaySeconds) : 'Unavailable'}</small></li>
+        return <li key={stage.id}><span>Day {stage.day}</span><strong>{stage.label}</strong><small><ClockIcon size={13} aria-hidden="true" /> {delay ? interval(delay.delaySeconds) : 'Unavailable'}</small></li>
       })}
     </ol>
+    <h3 className="timing-heading">Timing configuration</h3>
     <form className="timing-form" onSubmit={form.handleSubmit(input => { if (!mutation.isPending) mutation.mutate(input) })}>
       <label>Timing mode<select {...form.register('timing')} disabled={!settings.canEdit || mutation.isPending}><option value="demo">Accelerated demo</option><option value="real">Real timing (24h per day)</option></select></label>
       <label>Seconds per demo day<input type="number" min="5" max="3600" step="1" {...form.register('secondsPerDay', { valueAsNumber: true })} disabled={!settings.canEdit || mutation.isPending} />
@@ -54,7 +64,7 @@ function TimingSettings({ settings }: { settings: AgentSettings }) {
         {settings.canEdit && <Button variant="primary" type="submit" disabled={mutation.isPending || !form.formState.isDirty}>{mutation.isPending ? 'Saving…' : 'Save timing'}</Button>}</div>
       {mutation.error && <p className="field-error full-row" role="alert">{mutation.error.message}</p>}
     </form>
-  </section>
+  </SettingsSection>
 }
 
 const scenarioOptions: [DemoScenario, string][] = [
@@ -96,42 +106,52 @@ export function SettingsPage() {
     },
   })
 
+  const showScenarios = mock && !!api.simulate
   return <div className="page-shell settings-page">
-    <PageHeader title="Settings" description="Manage collection timing, agent controls and the demo environment." />
-    <div className="settings-layout">
-      <section className="surface settings-card operational-card">
-        <div className="settings-title"><span className="settings-icon"><Mail size={19} /></span><div><h2>Agent and mailbox</h2><p>Current processing and email delivery state.</p></div></div>
-        {agent.isError ? <ErrorState error={agent.error} retry={agent.refetch} /> : agent.isPending ? <TableSkeleton label="Loading agent status" /> : <>
-          <dl className="operational-fields">
-            <div><dt>Processing</dt><dd><AgentStatusIndicator status={agent.data} mock={mock} /></dd></div>
+    <PageHeader title="Settings" />
+    <div className="settings-workspace">
+      <nav className="settings-index" aria-label="Settings sections">
+        <a href="#agent">Agent controls</a><a href="#mailbox">Mailbox integration</a><a href="#schedule">Collection playbook</a><a href="#safety">Safety controls</a>
+        {showScenarios && <a href="#demo">Demo environment</a>}
+      </nav>
+      <div className="settings-sections">
+        <SettingsSection id="agent" title="Agent controls" description="Start or pause collections processing.">
+          {agent.isError ? <ErrorState error={agent.error} retry={agent.refetch} /> : agent.isPending ? <TableSkeleton label="Loading agent status" /> : <div className="setting-line">
+            <div><strong>Processing</strong><AgentStatusIndicator status={agent.data} mock={mock} /></div>
+            {agent.data.canStart && <Button disabled={operation.isPending} onClick={() => mock ? operation.mutate('start') : setConfirm('start')}><PlayIcon size={16} aria-hidden="true" />{mock ? 'Enable simulator' : 'Start agent'}</Button>}
+            {agent.data.canPause && <Button disabled={operation.isPending} onClick={() => operation.mutate('pause')}><PauseIcon size={16} aria-hidden="true" />{mock ? 'Pause simulator' : 'Pause agent'}</Button>}
+          </div>}
+        </SettingsSection>
+        <SettingsSection id="mailbox" title="Mailbox integration" description="Connection and sync status from the service.">
+          {agent.isError ? <p className="muted">Mailbox status is unavailable.</p> : agent.isPending ? <TableSkeleton label="Loading mailbox status" /> : <dl className="operational-fields">
             <div><dt>Gmail connection</dt><dd><Badge dot tone={agent.data.mailbox === 'connected' ? 'green' : agent.data.mailbox === 'error' ? 'red' : 'neutral'}>{agent.data.mailbox === 'connected' ? 'Connected' : agent.data.mailbox === 'error' ? 'Connection error' : 'Disconnected'}</Badge></dd></div>
             <div><dt>Last successful sync</dt><dd>{agent.data.lastSyncAt ? stamp(agent.data.lastSyncAt) : 'No successful sync'}</dd></div>
-            <div><dt>Email mode</dt><dd>{settings.data ? settings.data.emailMode === 'real' ? 'Real email' : 'Dry run' : 'Unavailable'}</dd></div>
+          </dl>}
+        </SettingsSection>
+        {settings.isError ? <SettingsSection id="schedule" title="Collection playbook"><ErrorState error={settings.error} retry={settings.refetch} /></SettingsSection>
+          : settings.isPending ? <SettingsSection id="schedule" title="Collection playbook"><TableSkeleton label="Loading playbook" /></SettingsSection>
+          : <TimingSettings key={settings.data.version} settings={settings.data} />}
+        <SettingsSection id="safety" title="Safety controls" description="Delivery mode and test recipients reported by the service.">
+          <dl className="operational-fields">
+            <div><dt>Email delivery</dt><dd>{settings.data ? settings.data.emailMode === 'real' ? 'Real email' : 'Dry run' : 'Unavailable'}</dd></div>
             <div><dt>Authorized recipients</dt><dd>{settings.data ? settings.data.authorizedRecipients.join(', ') || 'None configured' : 'Unavailable'}</dd></div>
           </dl>
-          {(agent.data.canStart || agent.data.canPause) && <div className="settings-actions">
-            {agent.data.canStart && <Button disabled={operation.isPending} onClick={() => mock ? operation.mutate('start') : setConfirm('start')}><Play size={16} />{mock ? 'Enable simulator' : 'Start agent'}</Button>}
-            {agent.data.canPause && <Button disabled={operation.isPending} onClick={() => operation.mutate('pause')}>{mock ? 'Pause simulator' : 'Pause agent'}</Button>}
-          </div>}
-        </>}
-      </section>
-      {settings.isError ? <section className="surface"><ErrorState error={settings.error} retry={settings.refetch} /></section>
-        : settings.isPending ? <section className="surface"><TableSkeleton label="Loading playbook" /></section>
-        : <TimingSettings key={settings.data.version} settings={settings.data} />}
-      {mock && api.simulate && <section className="surface settings-card demo-card">
-        <div className="settings-title"><span className="settings-icon"><FlaskConical size={19} /></span><div><h2>Demo scenarios</h2><p>{api.datasetLabel} · deterministic simulation</p></div></div>
-        <DataNotice>Scenarios update local records only. No real emails are sent and no model is called.</DataNotice>
-        <div className="scenario-controls">
-          <label>Scenario<select aria-label="Scenario" value={scenario} onChange={event => setScenario(event.target.value as DemoScenario)}>
-            {scenarioOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></label>
-          <Button variant="primary" disabled={operation.isPending || agent.data?.processing === 'paused'} onClick={() => operation.mutate('simulate')}><Play size={15} />{operation.isPending && operation.variables === 'simulate' ? 'Running…' : 'Run scenario'}</Button>
-          {api.reset && <Button disabled={operation.isPending} onClick={() => setConfirm('reset')}><RotateCcw size={15} />Reset demo data</Button>}
-        </div>
-        {agent.data?.processing === 'paused' && <p className="muted">Enable the simulator to run another scenario.</p>}
-        {simulatedId && <Link className="text-link" to={`/invoices?invoice=${encodeURIComponent(simulatedId)}`}>View simulated invoice {simulatedId}</Link>}
-      </section>}
-      {operation.error && !confirm && <p className="field-error" role="alert">{operation.error.message}</p>}
+        </SettingsSection>
+        {showScenarios && <SettingsSection id="demo" title="Demo environment" description={api.datasetLabel}>
+          <div className="demo-heading"><h3>Demo scenarios</h3><DataNotice>Scenarios update local records without sending email or calling a model.</DataNotice></div>
+          <div className="scenario-controls">
+            <label>Scenario<select aria-label="Scenario" value={scenario} onChange={event => setScenario(event.target.value as DemoScenario)}>
+              {scenarioOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></label>
+            <Button variant="primary" disabled={operation.isPending || agent.data?.processing === 'paused'} onClick={() => operation.mutate('simulate')}><PlayIcon size={15} aria-hidden="true" />{operation.isPending && operation.variables === 'simulate' ? 'Running…' : 'Run scenario'}</Button>
+          </div>
+          {agent.data?.processing === 'paused' && <p className="muted">Enable the simulator to run another scenario.</p>}
+          {simulatedId && <Link className="text-link" to={`/invoices?invoice=${encodeURIComponent(simulatedId)}`}>View simulated invoice {simulatedId}</Link>}
+          {api.reset && <div className="setting-line reset-setting"><div><strong>Reset demo data</strong><p className="muted">Restore the initial invoices, decisions and timing.</p></div>
+            <Button className="button-destructive-subtle" disabled={operation.isPending} onClick={() => setConfirm('reset')}><ArrowCounterClockwiseIcon size={15} aria-hidden="true" />Reset demo data</Button></div>}
+        </SettingsSection>}
+        {operation.error && !confirm && <p className="field-error" role="alert">{operation.error.message}</p>}
+      </div>
     </div>
     <ConfirmDialog open={!!confirm} onOpenChange={open => { if (!open) setConfirm(null) }} busy={operation.isPending}
       title={confirm === 'reset' ? 'Reset demo data?' : 'Start the collection agent?'}

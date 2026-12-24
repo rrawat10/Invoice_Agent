@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { ArrowRightIcon as ArrowRight, SpinnerIcon as LoaderCircle } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'

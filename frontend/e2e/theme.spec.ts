@@ -46,7 +46,7 @@ test('dark-mode controls support reviewing evidence and resolving a dispute', as
   await expect(page.getByText('fixture/reply-1')).toBeVisible()
   await page.getByRole('button', { name: 'Resolve dispute and resume' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toHaveCSS('background-color', 'rgb(32, 36, 45)')
+  await expect(dialog).toHaveCSS('background-color', 'rgb(35, 35, 43)')
   await dialog.getByLabel(/Resolution note/).fill('Credit note approved in dark mode.')
   await dialog.getByRole('button', { name: 'Confirm decision' }).click()
   await expect(page.getByText('Decision recorded', { exact: true })).toBeVisible()

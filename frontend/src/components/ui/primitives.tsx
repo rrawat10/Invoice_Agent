@@ -1,7 +1,8 @@
 import { Slot } from '@radix-ui/react-slot'
 import * as Dialog from '@radix-ui/react-dialog'
 import { cva } from 'class-variance-authority'
-import { AlertCircle, ArrowUpRight, Inbox, Search, X } from 'lucide-react'
+import { WarningCircleIcon as AlertCircle, ArrowUpRightIcon as ArrowUpRight, TrayIcon as Inbox, MagnifyingGlassIcon as Search, XIcon as X } from '@phosphor-icons/react'
+import { useRef } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { clsx } from 'clsx'
 import { twMerge } from 'tailwind-merge'
@@ -22,7 +23,7 @@ export function Badge({ tone = 'neutral', dot = false, children }: { tone?: stri
 
 export function StatusBadge({ status }: { status: InvoiceStatus }) {
   const entry = invoiceStatuses[status]
-  return <Badge tone={entry.tone} dot>{entry.label}</Badge>
+  return <span className={`badge badge-${entry.tone} status-inline`}><span className="badge-dot" aria-hidden="true" />{entry.label}</span>
 }
 
 export function SearchField({ value, onChange, label, placeholder }: { value: string; onChange: (value: string) => void; label: string; placeholder?: string }) {
@@ -55,8 +56,13 @@ export function TableSkeleton({ label = 'Loading records' }: { label?: string })
 export function ConfirmDialog({ title, description, open, onOpenChange, busy, children, footer }: {
   title: string; description: string; open: boolean; onOpenChange: (value: boolean) => void; busy?: boolean; children?: ReactNode; footer?: ReactNode
 }) {
+  const returnFocus = useRef<HTMLElement | null>(null)
   return <Dialog.Root open={open} onOpenChange={value => { if (!busy) onOpenChange(value) }}>
-    <Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content className="dialog-content">
+    <Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content className="dialog-content"
+      onOpenAutoFocus={() => { returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null }}
+      onCloseAutoFocus={event => {
+        if (returnFocus.current?.isConnected) { event.preventDefault(); returnFocus.current.focus() }
+      }}>
       <Dialog.Title>{title}</Dialog.Title><Dialog.Description>{description}</Dialog.Description>
       <Dialog.Close asChild><Button variant="ghost" size="icon" className="dialog-close" aria-label="Close dialog" disabled={busy}><X size={18} /></Button></Dialog.Close>
       {children}{footer && <div className="dialog-footer">{footer}</div>}

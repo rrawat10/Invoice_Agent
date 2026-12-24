@@ -1,5 +1,5 @@
 // Adapted from the shadcn/ui Resizable registry. MIT notice in docs/shadcn-ui-license.txt.
-import { GripVertical } from 'lucide-react'
+import { DotsSixVerticalIcon as GripVertical } from '@phosphor-icons/react'
 import * as ResizablePrimitive from 'react-resizable-panels'
 import { cn } from './primitives'
 

@@ -1,6 +1,6 @@
 import { flexRender } from '@tanstack/react-table'
 import type { Table } from '@tanstack/react-table'
-import { ArrowDown, ArrowDownUp, ArrowUp, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowDownIcon as ArrowDown, ArrowsDownUpIcon as ArrowDownUp, ArrowUpIcon as ArrowUp, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight } from '@phosphor-icons/react'
 import { Button } from '../ui/primitives'
 
 export function DataTable<T>({ table, label, selectedId, onSelect, className = '' }: {
@@ -32,10 +32,10 @@ export function TablePagination<T>({ table }: { table: Table<T> }) {
   const { pageIndex, pageSize } = table.getState().pagination
   const total = table.getRowCount()
   if (!total) return null
-  return <div className="table-pagination">
+  return <div className="table-pagination workspace-footer">
     <span>{pageIndex * pageSize + 1}–{Math.min(total, (pageIndex + 1) * pageSize)} of {total} invoices</span>
-    <div><Button size="icon" aria-label="Previous page" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}><ChevronLeft size={17} /></Button>
+    <div><Button size="icon" variant="ghost" aria-label="Previous page" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}><ChevronLeft size={17} /></Button>
       <span>Page {pageIndex + 1} of {table.getPageCount()}</span>
-      <Button size="icon" aria-label="Next page" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}><ChevronRight size={17} /></Button></div>
+      <Button size="icon" variant="ghost" aria-label="Next page" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}><ChevronRight size={17} /></Button></div>
   </div>
 }

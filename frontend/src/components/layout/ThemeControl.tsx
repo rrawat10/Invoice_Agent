@@ -1,4 +1,4 @@
-import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react'
+import { CaretDownIcon as ChevronDown, MonitorIcon as Monitor, MoonIcon as Moon, SunIcon as Sun } from '@phosphor-icons/react'
 import { useLayoutEffect } from 'react'
 import { Toaster } from 'sonner'
 import { resolveTheme, setThemePreference, systemThemeQuery, useThemePreference } from '../../app/theme'

@@ -1,18 +1,16 @@
-import { ArrowDownLeft, ArrowUpRight, CalendarDays, Check, Clock, Mail, Paperclip, Timer, Wallet } from 'lucide-react'
+import { ArrowDownLeftIcon as ArrowDownLeft, ArrowUpRightIcon as ArrowUpRight, CalendarBlankIcon as CalendarDays, CheckIcon as Check, ClockIcon as Clock, EnvelopeSimpleIcon as Mail, PaperclipIcon as Paperclip, TimerIcon as Timer, WalletIcon as Wallet } from '@phosphor-icons/react'
+import { useState } from 'react'
 import { date, money, stamp } from '../../lib/formatting'
 import type { EmailMessage as Message, Invoice } from '../../types/domain'
-import { Badge, EmptyState } from '../ui/primitives'
+import { Badge, Button, EmptyState } from '../ui/primitives'
 
-export function InvoiceSummary({ invoice, showContact = false }: { invoice: Invoice; showContact?: boolean }) {
-  return <div className="invoice-summary">
-    <dl className="invoice-facts">
-      <div><dt>Outstanding</dt><dd className="balance">{money(invoice.outstandingAmount)}</dd></div>
-      <div><dt>Original amount</dt><dd className="amount">{money(invoice.originalAmount)}</dd></div>
-      <div><dt>Due date</dt><dd>{date(invoice.dueDate)}</dd></div>
-      <div><dt>Overdue</dt><dd className={invoice.daysOverdue && invoice.outstandingAmount ? 'overdue' : ''}>{invoice.daysOverdue ? `${invoice.daysOverdue} days` : '—'}</dd></div>
-    </dl>
-    {showContact && <div className="invoice-meta"><span><Mail size={14} aria-hidden="true" />{invoice.customer.email}</span><span><Timer size={14} aria-hidden="true" />{invoice.stage}</span></div>}
-  </div>
+export function InvoiceSummary({ invoice }: { invoice: Invoice }) {
+  return <dl className="invoice-facts">
+    <div><dt>Outstanding</dt><dd className="balance">{money(invoice.outstandingAmount)}</dd></div>
+    <div><dt>Original amount</dt><dd className="amount">{money(invoice.originalAmount)}</dd></div>
+    <div><dt>Due date</dt><dd>{date(invoice.dueDate)}</dd></div>
+    <div><dt>Overdue</dt><dd className={invoice.daysOverdue && invoice.outstandingAmount ? 'overdue' : ''}>{invoice.daysOverdue ? `${invoice.daysOverdue} days` : '—'}</dd></div>
+  </dl>
 }
 
 export function CollectionProgress({ invoice }: { invoice: Invoice }) {
@@ -37,16 +35,30 @@ export function InvoiceOverview({ invoice }: { invoice: Invoice }) {
 
 export function EmailMessage({ message, compact = false }: { message: Message; compact?: boolean }) {
   return <article className={`email-message email-${message.direction} ${compact ? 'email-compact' : ''}`}>
-    <div className="email-top"><span className="email-icon">{message.direction === 'inbound' ? <ArrowDownLeft size={17} aria-hidden="true" /> : <ArrowUpRight size={17} aria-hidden="true" />}</span><div><strong>{message.sender}</strong><time dateTime={message.sentAt}>{stamp(message.sentAt)}</time>{compact && <div className="email-source">Source <code>{message.sourceRef}</code></div>}</div>{!compact && <span className="email-direction">{message.direction === 'inbound' ? 'Received' : 'Sent'}</span>}</div>
-    <h4>{message.subject}</h4>
+    <div className="email-message-heading">
+      <h4>{message.subject}</h4>
+      {!compact && <span className="email-direction">
+        {message.direction === 'inbound' ? <ArrowDownLeft size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />}
+        {message.direction === 'inbound' ? 'Received' : 'Sent'}
+      </span>}
+    </div>
+    <div className="email-top"><span><span className="muted">From</span> {message.sender}</span><time dateTime={message.sentAt}>{stamp(message.sentAt)}</time></div>
     <p className="email-body">{message.body}</p>
     {message.attachments.length > 0 && <ul className="attachment-list" aria-label="Attachment metadata">{message.attachments.map((file, index) => <li key={`${file.name}-${index}`}><Paperclip size={14} />{file.name}{file.contentType ? ` · ${file.contentType}` : ''}{file.sizeBytes === undefined ? '' : ` · ${Math.ceil(file.sizeBytes / 1024)} KB`}</li>)}</ul>}
     {!compact && message.invoiceIds.length > 1 && <div className="message-linked">Linked invoices <span>{message.invoiceIds.join(', ')}</span></div>}
-    {!compact && <div className="email-source">Source <code>{message.sourceRef}</code></div>}
+    {message.sourceRef && <div className="email-source">Source <code>{message.sourceRef}</code></div>}
   </article>
 }
 
 export function ConversationThread({ messages }: { messages: Message[] }) {
+  const [showEarlier, setShowEarlier] = useState(false)
   if (!messages.length) return <EmptyState title="No messages yet">Inbound and outbound email records will appear here.</EmptyState>
-  return <div className="conversation-thread">{[...messages].sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt)).map(message => <EmailMessage key={message.id} message={message} />)}</div>
+  const ordered = [...messages].sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt))
+  const earlierCount = Math.max(0, ordered.length - 3)
+  return <div className="conversation-thread">
+    {earlierCount > 0 && <Button className="earlier-messages" size="small" aria-expanded={showEarlier} onClick={() => setShowEarlier(value => !value)}>
+      {showEarlier ? 'Hide earlier messages' : `Show ${earlierCount} earlier ${earlierCount === 1 ? 'message' : 'messages'}`}
+    </Button>}
+    {(showEarlier ? ordered : ordered.slice(earlierCount)).map(message => <EmailMessage key={message.id} message={message} />)}
+  </div>
 }

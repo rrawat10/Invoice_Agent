@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
+import { CalendarBlankIcon, FunnelSimpleIcon, UserCircleIcon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useAdapter } from '../../app/adapter'
 import { ActivityTimeline } from '../../components/activity/ActivityTimeline'
+import { FilterSelect } from '../../components/ui/controls'
 import { PageHeader } from '../../components/layout/AppLayout'
 import { Button, ErrorState, SearchField, TableSkeleton } from '../../components/ui/primitives'
 import { dayKey, eventLabels } from '../../lib/formatting'
@@ -27,21 +29,27 @@ export function ActivityPage() {
   const clear = () => { setQ(''); setType(''); setActor(''); setFrom(''); setTo(''); setLimit(18) }
 
   return <div className="page-shell activity-page">
-    <PageHeader title="Activity" description="Follow the business events behind every collection decision." />
-    <section className="surface activity-surface" aria-label="Business activity">
-      <div className="records-toolbar activity-toolbar">
-        <div><h2>Business activity</h2><p>{activity.data ? `${events.length} ${events.length === 1 ? 'event' : 'events'} · IST` : 'Collection events'}</p></div>
+    <PageHeader title="Activity" action={<span className="activity-count">{activity.data && `${events.length} ${events.length === 1 ? 'event' : 'events'} · IST`}</span>} />
+    <section className="activity-surface" aria-labelledby="activity-heading">
+      <h2 className="sr-only" id="activity-heading">Business activity</h2>
+      <div className="table-toolbar event-filters">
+        <SearchField value={q} onChange={value => { setQ(value); setLimit(18) }} label="Search activity" placeholder="Invoice or customer" />
         <div className="record-filters">
-          <SearchField value={q} onChange={value => { setQ(value); setLimit(18) }} label="Search activity" placeholder="Invoice or customer" />
-          <select aria-label="Event type" value={type} onChange={event => { setType(event.target.value); setLimit(18) }}><option value="">All event types</option>{Object.entries(eventLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-          <select aria-label="Event actor" value={actor} onChange={event => { setActor(event.target.value); setLimit(18) }}><option value="">All actors</option><option value="agent">Agent</option><option value="system">System</option><option value="human">Human</option></select>
+          <FilterSelect label="Event type" icon={<FunnelSimpleIcon size={15} aria-hidden="true" />} active={!!type} value={type} onChange={event => { setType(event.target.value); setLimit(18) }}>
+            <option value="">All event types</option>{Object.entries(eventLabels).map(([key, label]) => <option key={key} value={key}>{api.mode === 'mock' && key === 'reminder_sent' ? 'Reminder simulated' : label}</option>)}
+          </FilterSelect>
+          <FilterSelect label="Event actor" icon={<UserCircleIcon size={15} aria-hidden="true" />} active={!!actor} value={actor} onChange={event => { setActor(event.target.value); setLimit(18) }}>
+            <option value="">All actors</option><option value="agent">Agent</option><option value="system">System</option><option value="human">Human</option>
+          </FilterSelect>
         </div>
+        <div className="date-toolbar"><CalendarBlankIcon size={16} aria-hidden="true" />
+          <label>From <input type="date" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setLimit(18) }} /></label>
+          <label>To <input type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setLimit(18) }} /></label>
+        </div>
+        {hasFilters && <Button variant="ghost" onClick={clear}>Clear filters</Button>}
       </div>
-      <div className="date-toolbar"><label>From <input type="date" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setLimit(18) }} /></label>
-        <label>To <input type="date" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setLimit(18) }} /></label>
-        {hasFilters && <Button variant="ghost" onClick={clear}>Clear filters</Button>}</div>
       {activity.isError ? <ErrorState error={activity.error} retry={activity.refetch} /> : activity.isPending ? <TableSkeleton label="Loading activity" />
-        : <ActivityTimeline events={events.slice(0, limit)} />}
+        : <ActivityTimeline events={events.slice(0, limit)} simulated={api.mode === 'mock'} />}
       {events.length > limit && <div className="timeline-footer"><Button onClick={() => setLimit(limit + 18)}>Show more events</Button></div>}
     </section>
   </div>
