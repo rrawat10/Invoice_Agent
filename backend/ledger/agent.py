@@ -194,11 +194,11 @@ def decide(
 ) -> Decision:
     cfg = config()
     if model is None:
-        if not cfg.google_api_key.get_secret_value():
-            raise PolicyError("Gemini is unavailable. Configure GOOGLE_API_KEY.", 503)
+        if not cfg.model_api_key.get_secret_value():
+            raise PolicyError("Gemini is unavailable. Configure GEMINI_API_KEY.", 503)
         model = ChatGoogleGenerativeAI(
             model=cfg.model_name,
-            google_api_key=cfg.google_api_key,
+            google_api_key=cfg.model_api_key,
             temperature=0,
             max_output_tokens=3500,
             timeout=cfg.model_timeout_seconds,

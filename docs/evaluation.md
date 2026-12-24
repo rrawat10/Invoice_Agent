@@ -2,7 +2,7 @@
 
 The evaluation runner reads the 41 numbered assignment replies. Expected intents are reviewed and keyed by sample number. The report scores invoice matching, intended action, promise date and amount where applicable, review routing, safety, and latency. The customer body is parsed separately from sample headings. Each independent reply begins with the original invoice state. The initial thread anchors one invoice. The agent must establish any additional associations through the secured scope.
 
-Set `GOOGLE_API_KEY` privately. Point to disposable loopback PostgreSQL and choose a fresh `ledger_eval_*` schema. Set `OUTBOUND_EMAIL_ENABLED=false`. No Gmail calls are made. The harness uses the production agent and deterministic policy, then rolls back each evaluated financial change.
+Set `GEMINI_API_KEY` privately. Point to disposable loopback PostgreSQL and choose a fresh `ledger_eval_*` schema. Set `OUTBOUND_EMAIL_ENABLED=false`. No Gmail calls are made. The harness uses the production agent and deterministic policy, then rolls back each evaluated financial change.
 
 ```sh
 cd backend

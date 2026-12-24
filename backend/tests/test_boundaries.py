@@ -55,6 +55,14 @@ def test_dsn_encoding_tls_and_telemetry_privacy():
     }
 
 
+def test_model_key_prefers_gemini_binding_and_accepts_legacy_google_name(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-preferred")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-legacy")
+    assert Config(_env_file=None).model_api_key.get_secret_value() == "test-preferred"
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    assert Config(_env_file=None).model_api_key.get_secret_value() == "test-legacy"
+
+
 @pytest.mark.parametrize("kind, amount", [("mark_paid", None), ("payment_claim", -100)])
 def test_agent_cannot_propose_paid_or_nonpositive_amount(kind, amount):
     with pytest.raises(ValidationError):

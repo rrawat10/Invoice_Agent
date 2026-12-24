@@ -16,7 +16,9 @@ uv run python -m ledger.cli import /absolute/path/to/followup-agent-assignment
 uv run uvicorn ledger.api:app --host 127.0.0.1 --port 8002
 ```
 
-Before migrating, set `DATABASE_URL` in `backend/.env`. For hosted Supabase use the **Session pooler** connection string. Percent-encode the password component and set `sslrootcert` in the URI when your system needs the downloaded Supabase CA. The backend requires certificate and hostname verification for Supabase hosts. Ledger creates its own schema. Keep it out of the Supabase Data API exposed-schema list.
+Before migrating, set `DATABASE_URL` in `backend/.env`. For hosted Supabase use the **Session pooler** connection string. Percent-encode the password component and set `sslrootcert` in the URI when your system needs the downloaded Supabase CA. The backend requires certificate and hostname verification for Supabase hosts.
+
+`uv run alembic upgrade head` creates or updates Ledger's private database schema, including its invoice, job, email and review tables. Alembic tracks which revisions have been applied. The separate import command loads the assignment invoices. Keep the Ledger schema out of the Supabase Data API exposed-schema list.
 
 From two more terminals:
 
@@ -46,10 +48,12 @@ To view the existing synthetic frontend demo without a backend, run `npm run dev
    uv run python -m ledger.cli authorize customer
    ```
 
-3. Set `GOOGLE_API_KEY` through a private environment binding or the ignored backend `.env`. Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` if tracing is desired. The default Gemini model is configurable.
+3. Set `GEMINI_API_KEY` through a private environment binding or the ignored backend `.env`. Ledger also accepts the legacy `GOOGLE_API_KEY` name. Set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` if tracing is desired. The default Gemini model is configurable.
 4. Verify **Settings → Mailbox integration** shows a successful sync. Set `OUTBOUND_EMAIL_ENABLED=true` in the backend environment and restart both FastAPI and the worker. In **Settings**, optionally choose accelerated timing before activation. Select an unstarted invoice and the authorized test inbox. Start processing if paused.
 
-Once Gmail has received the reminder, a second controlled account can send one selected sample:
+One customer test inbox can receive reminders for all demo customers. Reminder subjects contain both the invoice and customer, for example `Payment reminder: INV-104 [Customer: Example Supplies]`. To test a reply, use its Gmail thread or retain both identifiers in the subject.
+
+Once Gmail has received the reminder, the customer test account can send one selected sample:
 
 ```sh
 cd backend

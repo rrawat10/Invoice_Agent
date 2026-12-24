@@ -21,7 +21,12 @@ from .config import Config
 SCOPES = ("https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send")
 ADDRESS = re.compile(r"^[a-z0-9][a-z0-9._+\-]*@[a-z0-9][a-z0-9.\-]*\.[a-z]{2,}$")
 IDS = re.compile(r"\bINV-\d+\b", re.IGNORECASE)
+CUSTOMER_SUBJECT_TAG = re.compile(r"\[Customer: ([^\[\]\r\n]+)\]\s*$", re.IGNORECASE)
 MAX_BODY = 24_000
+
+
+def customer_subject_label(name: str) -> str:
+    return " ".join(name.replace("[", "(").replace("]", ")").split())
 
 
 @dataclass(frozen=True)

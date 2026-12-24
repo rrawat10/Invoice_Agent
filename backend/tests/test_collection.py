@@ -12,7 +12,7 @@ from ledger.api import app
 from ledger.config import IST, config, sessions
 from ledger.gmail import Incoming
 from ledger.intake import persist_inbound
-from ledger.models import Delivery, Event, Invoice, Job, Message, Payment, Promise, now
+from ledger.models import Customer, Delivery, Event, Invoice, Job, Message, Payment, Promise, now
 from ledger.policy import Decision, Intake, PolicyError, Proposal, apply_decision
 from ledger.worker import claim, process_deadline, process_reminder, process_reply
 
@@ -183,6 +183,42 @@ def test_dry_run_playbook_and_true_silence(web):
     assert [stage["state"] for stage in web.get("/api/invoices/INV-1").json()["stages"]] == ["simulated"] * 3
     types = [event["type"] for event in web.get("/api/activity").json()]
     assert types.count("reminder_simulated") == 3 and "reminder_sent" not in types
+    with sessions()() as session:
+        subjects = set(session.scalars(select(Delivery.subject)))
+    assert subjects == {
+        f"{step}: INV-1 [Customer: Demo supply]" for step in ("Reminder", "Follow-up", "Final notice")
+    }
+
+
+def test_shared_mailbox_customer_tag_narrows_scope_without_overriding_invoice(web):
+    activate(web)
+    activate(web, "INV-2")
+    with sessions()() as session, session.begin():
+        first = session.get_one(Invoice, "INV-1")
+        second_customer = Customer(
+            name="Other customer", contact="Other AP", source_email="other@example.invalid"
+        )
+        session.add(second_customer)
+        session.flush()
+        session.add(
+            Invoice(
+                id="INV-3",
+                customer_id=second_customer.id,
+                invoice_date=first.invoice_date,
+                due_date=first.due_date,
+                original=first.original,
+                balance=first.original,
+            )
+        )
+    activate(web, "INV-3")
+
+    assert inbound("I'll check.", subject="Re: [Customer: Demo supply]", provider_id="scoped")
+    assert not inbound("I'll check.", subject="Re: INV-3 [Customer: Demo supply]", provider_id="conflicting")
+    assert inbound("I'll check.", subject="Re: INV-3", provider_id="untagged")
+    with sessions()() as session:
+        assert session.get_one(Message, "scoped").candidate_ids == ["INV-1", "INV-2"]
+        assert session.get_one(Message, "conflicting").candidate_ids == []
+        assert session.get_one(Message, "untagged").candidate_ids == ["INV-3"]
 
 
 def test_delivery_lost_response_recovers_without_second_send(web, monkeypatch):

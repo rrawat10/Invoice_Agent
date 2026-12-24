@@ -1,7 +1,7 @@
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .gmail import IDS, Incoming
+from .gmail import CUSTOMER_SUBJECT_TAG, IDS, Incoming, customer_subject_label
 from .models import Association, Invoice, Job, Message
 from .policy import TERMINAL, event
 
@@ -31,9 +31,22 @@ def matching_invoices(session: Session, incoming: Incoming) -> tuple[list[str], 
     )
     # Match an invoice number in authored content; quoted reminders can support a thread, not override it.
     authored = "\n".join(line for line in incoming.body.splitlines() if not line.lstrip().startswith(">"))
-    exact = {part.upper() for part in IDS.findall(f"{incoming.subject}\n{authored}")} & permitted.keys()
+    tag = CUSTOMER_SUBJECT_TAG.search(incoming.subject)
+    subject = incoming.subject[: tag.start()] if tag else incoming.subject
+    exact = {part.upper() for part in IDS.findall(f"{subject}\n{authored}")} & permitted.keys()
     anchors = thread_ids or exact
     customers = {permitted[reference].customer_id for reference in anchors}
+    if tag:
+        label = customer_subject_label(tag[1]).casefold()
+        tagged = {
+            invoice.customer_id
+            for invoice in permitted.values()
+            if customer_subject_label(invoice.customer.name).casefold() == label
+        }
+        # The subject can narrow the shared inbox, but it can't override conflicting invoice evidence.
+        if len(tagged) != 1 or (customers and customers != tagged):
+            return [], []
+        customers = tagged
     if not customers:
         customers = {invoice.customer_id for invoice in permitted.values()}
     if len(customers) != 1:
@@ -51,7 +64,7 @@ def persist_inbound(session: Session, incoming: Incoming, mailbox: str) -> bool:
             session,
             "agent_operation_failed",
             "A test reply could not be linked to a verified customer.",
-            reason="Use an existing reminder thread or quote the intended invoice number.",
+            reason="Use an existing reminder thread or provide a consistent customer label and invoice number.",
         )
         session.add(
             Message(

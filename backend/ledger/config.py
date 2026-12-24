@@ -17,6 +17,7 @@ class Config(BaseSettings):
     ledger_schema: str = Field(default="ledger", pattern=r"^ledger(?:_[a-z0-9_]{1,32})?$")
     ledger_api_user: str = "reviewer"
     ledger_api_password: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
     google_api_key: SecretStr = SecretStr("")
     model_name: str = "gemini-3.8-flash"
     model_timeout_seconds: int = Field(default=25, ge=5, le=60)
@@ -30,6 +31,10 @@ class Config(BaseSettings):
     langfuse_public_key: SecretStr = SecretStr("")
     langfuse_secret_key: SecretStr = SecretStr("")
     langfuse_base_url: str = "https://cloud.langfuse.com"
+
+    @property
+    def model_api_key(self) -> SecretStr:
+        return self.gemini_api_key if self.gemini_api_key.get_secret_value() else self.google_api_key
 
     @property
     def recipients(self) -> set[str]:

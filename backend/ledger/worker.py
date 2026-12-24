@@ -9,7 +9,7 @@ from sqlalchemy import case, or_, select, text, update
 
 from .agent import PROMPT_VERSION, context_for, decide
 from .config import config, engine, sessions
-from .gmail import ADDRESS, Gmail
+from .gmail import ADDRESS, Gmail, customer_subject_label
 from .intake import persist_inbound
 from .models import Association, Delivery, Invoice, Job, Message, Run, Suppression, now, uid
 from .observability import client, record, span, trace_link
@@ -297,6 +297,8 @@ def process_reminder(job: Job, clock, mail: Gmail | None) -> None:
                 "due_date": invoice.due_date.isoformat(),
             }
             content = template["body"]
+            subject = template["subject"].format_map(values)
+            customer_label = customer_subject_label(invoice.customer.name)
             if invoice.response_at is not None:
                 content = content.replace(
                     "We have not yet received payment or a response.",
@@ -306,7 +308,7 @@ def process_reminder(job: Job, clock, mail: Gmail | None) -> None:
                 id=job.id,
                 rfc_id=f"<ledger-{uid()}@ledger.invalid>",
                 recipient=invoice.recipient or "",
-                subject=template["subject"].format_map(values),
+                subject=f"{subject} [Customer: {customer_label}]",
                 body=content.format_map(values),
                 attempted_at=clock,
                 state="sending",

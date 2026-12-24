@@ -85,8 +85,8 @@ def require_isolation() -> None:
         raise ValueError(
             "Evaluation requires a loopback PostgreSQL URL, a fresh ledger_eval_* schema and dry-run mode."
         )
-    if not cfg.google_api_key.get_secret_value():
-        raise ValueError("Set GOOGLE_API_KEY securely before running a real-model evaluation.")
+    if not cfg.model_api_key.get_secret_value():
+        raise ValueError("Set GEMINI_API_KEY securely before running a real-model evaluation.")
 
 
 def upload_score(**fields) -> None:

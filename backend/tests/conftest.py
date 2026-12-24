@@ -39,6 +39,7 @@ def database(monkeypatch):
         "OUTBOUND_EMAIL_ENABLED": "false",
         "ALLOWED_TEST_RECIPIENTS": "review-test@example.com",
         "GMAIL_AGENT_ACCOUNT": "agent-test@example.com",
+        "GEMINI_API_KEY": "",
         "GOOGLE_API_KEY": "",
         "LEDGER_API_PASSWORD": "",
     }.items():
