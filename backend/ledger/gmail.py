@@ -1,6 +1,6 @@
 import re
 from base64 import urlsafe_b64decode, urlsafe_b64encode
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from email import policy
 from email.message import EmailMessage
@@ -16,11 +16,12 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from .config import Config
+from .config import Config, config
 
 SCOPES = ("https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send")
 ADDRESS = re.compile(r"^[a-z0-9][a-z0-9._+\-]*@[a-z0-9][a-z0-9.\-]*\.[a-z]{2,}$")
 IDS = re.compile(r"\bINV-\d+\b", re.IGNORECASE)
+EMAIL_SUBJECT_TAG = re.compile(r"\[Email: ([^\[\]\r\n]+)\]\s*$", re.IGNORECASE)
 CUSTOMER_SUBJECT_TAG = re.compile(r"\[Customer: ([^\[\]\r\n]+)\]\s*$", re.IGNORECASE)
 MAX_BODY = 24_000
 
@@ -40,6 +41,7 @@ class Incoming:
     at: datetime
     attachments: list[dict]
     references: tuple[str, ...]
+    spam: bool = False
 
 
 def mailbox_service(credentials: Credentials):
@@ -120,6 +122,7 @@ def parse_mail(raw: dict) -> Incoming:
         datetime.fromtimestamp(int(raw["internalDate"]) / 1000, UTC),
         attachments,
         references[-12:],
+        "SPAM" in raw.get("labelIds", []),
     )
 
 
@@ -128,17 +131,23 @@ class Gmail:
         self.address, token = account_config(cfg, role)
         credentials = Credentials.from_authorized_user_file(str(token), scopes=SCOPES)
         self.users = mailbox_service(credentials)
+        self._verified = False
 
     def profile(self) -> dict:
         profile = self.users.getProfile(userId="me").execute(num_retries=1)
         if profile["emailAddress"].lower() != self.address:
             raise ValueError("The authorized Gmail account does not match the configured mailbox.")
+        self._verified = True
         return profile
 
-    def list_messages(self, query: str):
+    def list_messages(self, query: str, *, include_spam: bool = False):
         token = None
         for _ in range(20):
-            data = self.users.messages().list(userId="me", q=query, pageToken=token, maxResults=100).execute()
+            data = (
+                self.users.messages()
+                .list(userId="me", q=query, pageToken=token, maxResults=100, includeSpamTrash=include_spam)
+                .execute()
+            )
             yield from data.get("messages", [])
             token = data.get("nextPageToken")
             if not token:
@@ -147,6 +156,7 @@ class Gmail:
 
     def history(self, cursor: str):
         token = None
+        refs = set()
         for _ in range(20):
             data = (
                 self.users.history()
@@ -161,18 +171,22 @@ class Gmail:
             )
             for group in data.get("history", []):
                 for entry in group.get("messagesAdded", []):
-                    yield entry["message"]["id"]
+                    refs.add(entry["message"]["id"])
             token = data.get("nextPageToken")
             if not token:
-                return
+                return str(data.get("historyId") or self.profile()["historyId"]), refs
         raise RuntimeError("Gmail history exceeded its page budget.")
 
     def inbound(self, cursor: str | None, since: datetime | None, allowed: set[str]):
-        current = str(self.profile()["historyId"])
-        if not cursor or not allowed or cursor == current:
-            return current, []
+        # Verify identity on first use. History returns the next cursor even for an idle mailbox.
+        if not cursor or not allowed:
+            return str(self.profile()["historyId"]), []
+        if not getattr(self, "_verified", False):
+            profile = self.profile()
+            if str(profile["historyId"]) == cursor:
+                return cursor, []
         try:
-            refs = set(self.history(cursor))
+            current, refs = self.history(cursor)
         except HttpError as error:
             if error.resp.status != 404:
                 raise
@@ -180,9 +194,15 @@ class Gmail:
                 raise RuntimeError(
                     "Cannot recover a Gmail cursor without a previous sync timestamp."
                 ) from None
+            current = str(self.profile()["historyId"])
             threshold = int((since - timedelta(minutes=5)).timestamp())
             senders = " ".join(f"from:{email}" for email in sorted(allowed))
-            refs = {item["id"] for item in self.list_messages(f"after:{threshold} {{{senders}}}")}
+            refs = {
+                item["id"]
+                for item in self.list_messages(
+                    f"in:anywhere after:{threshold} {{{senders}}}", include_spam=True
+                )
+            }
         received = []
         for provider_id in sorted(refs):
             try:
@@ -205,15 +225,37 @@ class Gmail:
             sender = next(
                 (parseaddr(h["value"])[1].lower() for h in headers if h["name"].lower() == "from"), ""
             )
-            if sender not in allowed or labels.intersection({"SENT", "DRAFT", "SPAM", "TRASH"}):
+            if sender not in allowed or labels.intersection({"SENT", "DRAFT", "TRASH"}):
                 continue
             if not provider_authenticated(headers, sender):
                 continue
-            received.append(self.get_raw(provider_id))
+            if "SPAM" in labels and sender != config().gmail_customer_account.lower():
+                continue
+            message = self.get_raw(provider_id)
+            if message.sender != sender:
+                continue
+            if "SPAM" in labels and not message.spam:
+                message = replace(message, spam=True)
+            received.append(message)
         return current, sorted(received, key=lambda message: message.at)
 
     def get_raw(self, provider_id: str) -> Incoming:
         return parse_mail(self.users.messages().get(userId="me", id=provider_id, format="raw").execute())
+
+    def sent_rfc_id(self, provider_id: str) -> str:
+        # Gmail may replace the Message-ID supplied by the sender.
+        data = (
+            self.users.messages()
+            .get(userId="me", id=provider_id, format="metadata", metadataHeaders=["Message-ID"])
+            .execute(num_retries=2)
+        )
+        headers = data["payload"]["headers"]
+        value = next((h["value"].strip() for h in headers if h["name"].lower() == "message-id"), "")
+        if not re.fullmatch(r"<[^<>\s]{1,395}>", value):
+            raise ValueError(
+                "Gmail accepted the message but its ID is unavailable. Check Sent before retrying."
+            )
+        return value
 
     def send(
         self,
@@ -235,7 +277,9 @@ class Gmail:
         payload = {"raw": urlsafe_b64encode(message.as_bytes()).decode()}
         if thread_id:
             payload["threadId"] = thread_id
-        return self.users.messages().send(userId="me", body=payload).execute(num_retries=0)
+        receipt = self.users.messages().send(userId="me", body=payload).execute(num_retries=0)
+        receipt["rfc_id"] = self.sent_rfc_id(receipt["id"])
+        return receipt
 
     def reconcile(self, rfc_id: str):
         return next(iter(self.list_messages(f"in:sent rfc822msgid:{rfc_id.strip('<>')}")), None)
@@ -251,3 +295,9 @@ def provider_authenticated(headers: list[dict], sender: str) -> bool:
         re.match(r"^\s*mx\.google\.com\s*;", received)
         and re.search(rf"\bdmarc=pass\b[^;]*\bheader\.from={domain}(?=\s|;|$)", received)
     )
+
+
+def authored(body: str) -> str:
+    """Discard quoted lines and conventional forwarded-message delimiters."""
+    text = re.split(r"(?im)^On .{1,500} wrote:\s*$|^[- ]*original message[- ]*\s*$", body, maxsplit=1)[0]
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(">")).strip()

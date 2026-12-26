@@ -5,7 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import IST, config
-from .models import Association, Case, Event, Invoice, Job, Message, Promise, Run, Runtime, now
+from .demotime import business_time
+from .models import Association, Case, Event, Invoice, Job, Message, Payment, Promise, Run, Runtime, now
 from .policy import allowed_actions, money, step_seconds
 
 
@@ -78,7 +79,9 @@ def invoice_views(session: Session, invoices: list[Invoice], state: Runtime) -> 
                 "dueDate": invoice.due_date,
                 "originalAmount": money(invoice.original),
                 "outstandingAmount": money(invoice.balance),
-                "daysOverdue": max(0, (now().astimezone(IST).date() - invoice.due_date).days),
+                "daysOverdue": max(
+                    0, (business_time(state, now()).astimezone(IST).date() - invoice.due_date).days
+                ),
                 "status": invoice.status,
                 "stage": stage,
                 "lastContactAt": invoice.contact_at,
@@ -188,21 +191,7 @@ def event_views(session: Session, invoice_id: str | None = None) -> list[dict]:
         if item.before:
             output.update(previousState=item.before, newState=item.after)
         if run:
-            detail = {
-                "id": run.id,
-                "trigger": "gmail_reply",
-                "status": run.state,
-                "startedAt": run.started_at,
-                "finishedAt": run.finished_at,
-            }
-            expected = config().langfuse_base_url.rstrip("/")
-            if (
-                run.trace_id
-                and run.trace_url
-                and expected.startswith("https://")
-                and run.trace_url.startswith(expected + "/")
-            ):
-                detail.update(traceId=run.trace_id, traceUrl=run.trace_url)
+            detail = run_detail(run)
             output["agentRun"] = detail
         values.append(output)
     return values
@@ -210,6 +199,7 @@ def event_views(session: Session, invoice_id: str | None = None) -> list[dict]:
 
 def settings_view(state: Runtime) -> dict:
     return {
+        "demo": config().demo,
         "version": state.version,
         "timing": state.timing,
         "secondsPerDay": state.seconds_per_day,
@@ -223,7 +213,9 @@ def settings_view(state: Runtime) -> dict:
             for step in state.playbook
         ],
         "authorizedRecipients": sorted(config().recipients),
-        "canEdit": True,
+        "canEdit": not config().demo,
+        "model": config().model_name,
+        "fallback": config().model_fallback or None,
     }
 
 
@@ -235,4 +227,97 @@ def agent_view(state: Runtime) -> dict:
         "lastSyncAt": state.sync_at,
         "canStart": not state.enabled,
         "canPause": state.enabled,
+    }
+
+
+def run_detail(run: Run):
+    detail = {
+        "id": run.id,
+        "trigger": "local_demo" if (run.telemetry or {}).get("localInjection") else "gmail_reply",
+        "status": run.state,
+        "startedAt": run.started_at,
+        "finishedAt": run.finished_at,
+    }
+    expected = config().langfuse_base_url.rstrip("/")
+    if (
+        run.trace_id
+        and run.trace_url
+        and expected.startswith("https://")
+        and run.trace_url.startswith(expected + "/")
+    ):
+        detail.update(traceId=run.trace_id, traceUrl=run.trace_url)
+    return detail
+
+
+def run_views(session: Session):
+    # Associations are many-to-many. Only the run table determines row cardinality.
+    links = defaultdict(list)
+    for message_id, number in session.execute(
+        select(Association.message_id, Invoice.id)
+        .join(Invoice, Association.invoice_id == Invoice.id)
+        .join(Run, Run.message_id == Association.message_id)
+        .distinct()
+    ):
+        links[message_id].append(number)
+    actions = defaultdict(list)
+    for item in session.scalars(select(Event).where(Event.run_id.is_not(None)).order_by(Event.at)):
+        actions[item.run_id].append(
+            {"type": item.type, "description": item.description, "reason": item.reason}
+        )
+    return [
+        {
+            **run_detail(run),
+            "invoiceIds": sorted(links[run.message_id]),
+            "usage": run.telemetry,
+            "actions": actions[run.id],
+            "receivedAt": received,
+        }
+        for run, received in session.execute(
+            select(Run, Message.received_at)
+            .join(Message, Run.message_id == Message.id)
+            .order_by(Run.started_at.desc())
+        )
+    ]
+
+
+def operations(session: Session):
+    from sqlalchemy import func
+
+    from .models import Delivery
+    from .policy import runtime
+
+    clock = now()
+    confirmed, closing, due, uncertain = session.execute(
+        select(
+            select(func.sum(Payment.amount)).scalar_subquery(),
+            select(func.sum(Invoice.balance)).where(Invoice.status == "closed").scalar_subquery(),
+            select(func.count(Job.id))
+            .where(Job.state.in_(["pending", "leased"]), Job.due_at <= clock)
+            .scalar_subquery(),
+            select(func.count(Delivery.id))
+            .where(Delivery.state.in_(["uncertain", "sending", "rejected"]))
+            .scalar_subquery(),
+        )
+    ).one()
+    state = runtime(session)
+    return {
+        "verified": money(confirmed or 0),
+        "closedUnpaid": money(closing or 0),
+        "due": due,
+        "deliveryIssues": uncertain,
+        "heartbeat": state.worker_at,
+        "model": config().model_name,
+        "fallback": config().model_fallback or None,
+        "unmatched": [
+            {"id": m.id, "at": m.received_at, "subject": m.subject, "body": m.body[:2000]}
+            for m in session.scalars(
+                select(Message)
+                .where(
+                    Message.direction == "inbound",
+                    ~select(Association.invoice_id).where(Association.message_id == Message.id).exists(),
+                )
+                .order_by(Message.received_at.desc())
+                .limit(50)
+            )
+        ],
     }

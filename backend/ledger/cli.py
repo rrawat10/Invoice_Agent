@@ -12,13 +12,10 @@ from .models import Association, Invoice, Message, uid
 from .worker import run_worker
 
 
-def demo_reply(directory: Path, index: int, invoice_id: str, wait: int) -> None:
+def send_customer_reply(source, invoice_id: str, body: str) -> str:
     cfg = config()
-    if not cfg.outbound_email_enabled or cfg.gmail_customer_account.lower() not in cfg.recipients:
-        raise ValueError("Enable real test delivery and allowlist the customer Gmail account.")
-    source = next((item for item in read_samples(directory) if item.index == index), None)
-    if not source or invoice_id not in source.invoice_ids:
-        raise ValueError("Select an invoice referenced by the requested sample.")
+    if not cfg.outbound_email_enabled or cfg.recipients != {cfg.gmail_customer_account.lower()}:
+        raise ValueError("Use a single authorized test recipient.")
     buyer = Gmail(cfg, "customer")
     buyer.profile()
     seller = cfg.gmail_agent_account.strip().lower()
@@ -42,21 +39,53 @@ def demo_reply(directory: Path, index: int, invoice_id: str, wait: int) -> None:
         )
         if not latest or latest.sender != seller or not latest.rfc_id:
             raise ValueError("This invoice has no confirmed Gmail reminder for the selected test inbox.")
-    entries = list(buyer.list_messages(f"in:inbox from:{seller} rfc822msgid:{latest.rfc_id.strip('<>')}"))
+    entries = list(
+        buyer.list_messages(
+            f"in:anywhere -in:trash from:{seller} rfc822msgid:{latest.rfc_id.strip('<>')}", include_spam=True
+        )
+    )
     if len(entries) != 1:
         raise ValueError("Wait for the selected Gmail reminder to appear in the customer inbox.")
     original = buyer.get_raw(entries[0]["id"])
-    if original.sender != seller or original.rfc_id != latest.rfc_id or not original.subject:
+    if original.spam:
+        from .gmail import provider_authenticated
+
+        metadata = (
+            buyer.users.messages()
+            .get(userId="me", id=original.id, format="metadata", metadataHeaders=["Authentication-Results"])
+            .execute()
+        )
+        if not provider_authenticated(metadata["payload"]["headers"], seller):
+            raise ValueError("Could not authenticate the test reminder in Spam.")
+    if (
+        original.sender != seller
+        or original.rfc_id != latest.rfc_id
+        or original.subject != latest.subject
+        or not original.subject
+    ):
         raise ValueError("The message in the customer mailbox does not match the authorized reminder.")
     rfc_id = f"<ledger-demo-{uid()}@ledger.invalid>"
-    buyer.send(
+    receipt = buyer.send(
         seller,
         f"Re: {original.subject}",
-        source.body,
+        body,
         rfc_id,
         thread_id=original.thread_id,
         reply_to=original.rfc_id,
     )
+    if receipt["threadId"] != original.thread_id:
+        raise ValueError("Gmail accepted the reply in a different thread. Check Gmail before retrying.")
+    return receipt["rfc_id"]
+
+
+def demo_reply(directory: Path, index: int, invoice_id: str, wait: int) -> None:
+    cfg = config()
+    if not cfg.outbound_email_enabled or cfg.gmail_customer_account.lower() not in cfg.recipients:
+        raise ValueError("Enable real test delivery and allowlist the customer Gmail account.")
+    source = next((item for item in read_samples(directory) if item.index == index), None)
+    if not source or invoice_id not in source.invoice_ids:
+        raise ValueError("Select an invoice referenced by the requested sample.")
+    rfc_id = send_customer_reply(source, invoice_id, source.body)
     print("Gmail accepted the selected customer reply. Waiting for Ledger to process it.")
     deadline = time.monotonic() + wait
     from .models import Job
@@ -67,7 +96,7 @@ def demo_reply(directory: Path, index: int, invoice_id: str, wait: int) -> None:
             job = session.get(Job, f"reply:{inbound.id}") if inbound else None
             if job and job.state in {"done", "failed"}:
                 invoice = session.get(Invoice, invoice_id)
-                print(f"Reply processing: {job.state}. {invoice_id}: {invoice.status}.")
+                print(f"Reply processing: {job.state}. Invoice status: {invoice.status}.")
                 return
         time.sleep(2)
     raise ValueError(
@@ -103,7 +132,7 @@ def main() -> None:
             rows, steps = read_assignment(args.directory)
             with sessions()() as session, session.begin():
                 count = import_rows(session, rows, steps)
-            print(f"Validated 43 invoices and INR 9,888,360. Imported {count} new invoices.")
+            print(f"Validated {len(rows)} invoices. Imported {count} new invoices.")
         elif args.command == "authorize":
             authorize(config(), args.account)
             print(f"Authorized the dedicated {args.account} mailbox.")

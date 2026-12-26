@@ -1,3 +1,4 @@
+import type { RunRecord, Operations } from '../../types/domain'
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 import type { DataAdapter } from '../api/contracts'
 import { ApiError } from '../api/contracts'
@@ -12,6 +13,8 @@ export const queryClient = new QueryClient({
 })
 
 export const queries = (api: DataAdapter) => ({
+  runs: queryOptions({ queryKey: ['runs'], queryFn: ({ signal }): Promise<RunRecord[]> => api.runs?.(signal) ?? Promise.resolve([]), refetchInterval: query => query.state.data?.some((run: RunRecord) => run.status === "started") ? 2000 : 6000 }),
+  operations: queryOptions({ queryKey: ['operations'], queryFn: ({ signal }): Promise<Operations | null> => api.operations?.(signal) ?? Promise.resolve(null), refetchInterval: 15000 }),
   invoices: queryOptions({ queryKey: ['invoices'], queryFn: ({ signal }) => api.invoices(signal) }),
   invoice: (id: string) => queryOptions({ queryKey: ['invoices', id], queryFn: ({ signal }) => api.invoice(id, signal) }),
   messages: (id: string) => queryOptions({ queryKey: ['invoices', id, 'messages'], queryFn: ({ signal }) => api.messages(id, signal) }),
@@ -23,7 +26,7 @@ export const queries = (api: DataAdapter) => ({
   agent: queryOptions({ queryKey: ['agent'], queryFn: ({ signal }) => api.agentStatus(signal) }),
 })
 
-const stateRoots = new Set(['invoices', 'cases', 'activity', 'settings', 'agent'])
+const stateRoots = new Set(['operations', 'runs', 'invoices', 'cases', 'activity', 'settings', 'agent'])
 // A future SSE client can call this same invalidation boundary after committed operations.
 export const refreshWorkspace = (client: QueryClient) => client.invalidateQueries({
   predicate: query => stateRoots.has(String(query.queryKey[0])),

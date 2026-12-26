@@ -1,3 +1,5 @@
+import type { DemoState } from '../../types/domain'
+import type { RunRecord, Operations } from '../../types/domain'
 import type { ActivityEvent, AgentSettings, AgentStatus, DemoScenario, EmailMessage, Invoice, ResolutionInput, ReviewCase, SettingsPatch } from '../../types/domain'
 
 export class ApiError extends Error {
@@ -10,6 +12,10 @@ export class ApiError extends Error {
 export interface DataAdapter {
   readonly mode: 'mock' | 'live'
   readonly datasetLabel?: string
+  demoState?(signal?: AbortSignal): Promise<DemoState>
+  demoCommand?(path:string, body:object): Promise<unknown>
+  runs?(signal?: AbortSignal): Promise<RunRecord[]>
+  operations?(signal?: AbortSignal): Promise<Operations>
   invoices(signal?: AbortSignal): Promise<Invoice[]>
   invoice(id: string, signal?: AbortSignal): Promise<Invoice>
   activate?(id: string, input: { version: number; recipient?: string }): Promise<Invoice>

@@ -58,10 +58,10 @@ export function InvoicesPage() {
     <div className="table-toolbar">
       <SearchField value={q} onChange={value => change({ q: value })} label="Search invoices" placeholder="Invoice or customer" />
       <div className="record-filters">
-        <FilterSelect label="Invoice status" active={!!status} icon={<FunnelSimpleIcon size={15} aria-hidden="true" />} value={status} onChange={event => change({ status: event.target.value })}>
+        <FilterSelect label="Invoice status" active={!!status} icon={<FunnelSimpleIcon size={15} aria-hidden="true" />} value={status} onValueChange={selected => change({ status: selected })}>
           <option value="">All statuses</option>{Object.entries(invoiceStatuses).map(([value, entry]) => <option key={value} value={value}>{entry.label}</option>)}
         </FilterSelect>
-        <FilterSelect label="Invoice customer" active={!!customer} icon={<BuildingsIcon size={15} aria-hidden="true" />} value={customer} onChange={event => change({ customer: event.target.value })}>
+        <FilterSelect label="Invoice customer" active={!!customer} icon={<BuildingsIcon size={15} aria-hidden="true" />} value={customer} onValueChange={selected => change({ customer: selected })}>
           <option value="">All customers</option>{customers.map(entry => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
         </FilterSelect>
         {filtersActive && <Button variant="ghost" size="small" onClick={clear}>Clear filters</Button>}

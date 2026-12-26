@@ -18,3 +18,31 @@ __pycache__/
 .ledger-private/
 client_secret*.json
 *oauth-token*.json
+
+# Private import sources, OAuth files and local run outputs
+invoices.csv
+sample_replies.md
+playbook.json
+client_secret*.json
+*-oauth-token.json
+*.pem
+*.key
+*.pfx
+*.log
+*.tsbuildinfo
+.venv/
+!.env.example
+
+# Local run outputs
+docs/verification-local.md
+
+.ledger-private/
+npm-debug.log*
+*.jsonl
+local.env
+*.db
+*.sql
+*-token.json
+oauth*.json
+*credentials*.json
+*.crt

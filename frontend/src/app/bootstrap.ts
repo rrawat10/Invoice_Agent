@@ -7,10 +7,10 @@ export async function configureAdapter() {
   if (mode === 'live') return new HttpAdapter(import.meta.env.VITE_API_BASE_URL)
   if (mode !== 'mock') throw new Error('Set VITE_DATA_MODE to mock or live.')
   if (import.meta.env.VITE_MOCK_DATASET === 'assignment') {
-    if (!import.meta.env.DEV) throw new Error('The private assignment dataset is available in local development only.')
+    if (!import.meta.env.DEV) throw new Error('Private data is available only in the local workspace.')
     const response = await fetch('/__ledger_assignment')
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error('Local dataset unavailable. Run npm run import:assignment and restart Vite in local assignment mode.')
+      throw new Error('The private dataset is unavailable. Check the local import and reload.')
     }
     return new MockAdapter(await response.json() as Dataset, localStorage, true)
   }

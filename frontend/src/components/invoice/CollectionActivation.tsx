@@ -1,3 +1,4 @@
+import { FilterSelect } from '../ui/controls'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -38,10 +39,10 @@ export function CollectionActivation({ invoice, activate }: { invoice: Invoice; 
       {settings.isError && <p role="alert">{settings.error.message}</p>}
       {real && <label className="setting-field">
         <span>Authorized test recipient</span>
-        <select value={recipient} onChange={event => setRecipient(event.target.value)}>
+        <FilterSelect label="Authorized test recipient" value={recipient} onValueChange={selected => setRecipient(selected)}>
           <option value="">Choose a test inbox</option>
           {settings.data?.authorizedRecipients.map(address => <option key={address}>{address}</option>)}
-        </select>
+        </FilterSelect>
       </label>}
       {real && settings.data?.authorizedRecipients.length === 0 && <p role="status">Configure a test recipient before scheduling real email.</p>}
       {settings.data?.emailMode === 'dry_run' && <p>Dry-run mode. Ledger will record the schedule without sending email.</p>}

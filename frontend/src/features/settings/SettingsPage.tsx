@@ -1,9 +1,11 @@
+import { ScenarioWorkspace } from './ScenarioWorkspace'
+import { FilterSelect } from '../../components/ui/controls'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowCounterClockwiseIcon, ClockIcon, PauseIcon, PlayIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -36,6 +38,7 @@ function TimingSettings({ settings }: { settings: AgentSettings }) {
   const form = useForm({ resolver: zodResolver(timingSchema), defaultValues: {
     timing: settings.timing, secondsPerDay: settings.secondsPerDay, graceDays: settings.graceDays,
   } })
+  const timing = useWatch({control:form.control, name:"timing"})
   const mutation = useMutation({
     mutationFn: (input: z.infer<typeof timingSchema>) => api.updateSettings({ ...input, version: settings.version }),
     onSuccess: async () => { await refreshWorkspace(client); toast.success('Collection timing saved') },
@@ -55,7 +58,7 @@ function TimingSettings({ settings }: { settings: AgentSettings }) {
     </ol>
     <h3 className="timing-heading">Timing configuration</h3>
     <form className="timing-form" onSubmit={form.handleSubmit(input => { if (!mutation.isPending) mutation.mutate(input) })}>
-      <label>Timing mode<select {...form.register('timing')} disabled={!settings.canEdit || mutation.isPending}><option value="demo">Accelerated demo</option><option value="real">Real timing (24h per day)</option></select></label>
+      <label>Timing mode<FilterSelect label="Timing mode" value={timing} onValueChange={value => form.setValue('timing', value as 'real' | 'demo', { shouldDirty: true })} disabled={!settings.canEdit || mutation.isPending}><option value="demo">Accelerated demo</option><option value="real">Real timing (24h per day)</option></FilterSelect></label>
       <label>Seconds per demo day<input type="number" min="5" max="3600" step="1" {...form.register('secondsPerDay', { valueAsNumber: true })} disabled={!settings.canEdit || mutation.isPending} />
         {form.formState.errors.secondsPerDay && <small className="field-error">Enter a whole number from 5 to 3,600.</small>}</label>
       <label>Final response grace (days)<input type="number" min="1" max="30" step="1" {...form.register('graceDays', { valueAsNumber: true })} disabled={!settings.canEdit || mutation.isPending} />
@@ -79,6 +82,7 @@ export function SettingsPage() {
   const api = useAdapter()
   const client = useQueryClient()
   const settings = useQuery(queries(api).settings)
+  const operations = useQuery(queries(api).operations)
   const agent = useQuery(queries(api).agent)
   const [scenario, setScenario] = useState<DemoScenario>('dispute')
   const [confirm, setConfirm] = useState<'reset' | 'start' | null>(null)
@@ -111,10 +115,11 @@ export function SettingsPage() {
     <PageHeader title="Settings" />
     <div className="settings-workspace">
       <nav className="settings-index" aria-label="Settings sections">
-        <a href="#agent">Agent controls</a><a href="#mailbox">Mailbox integration</a><a href="#schedule">Collection playbook</a><a href="#safety">Safety controls</a>
+        {settings.data?.demo?<a href="#scenario-workspace">Scenarios</a>:<a href="#agent">Agent controls</a>}<a href="#mailbox">Mailbox integration</a><a href="#schedule">Collection playbook</a><a href="#safety">Safety controls</a>
         {showScenarios && <a href="#demo">Demo environment</a>}
       </nav>
       <div className="settings-sections">
+        {settings.data?.demo ? <ScenarioWorkspace /> : <>
         <SettingsSection id="agent" title="Agent controls" description="Start or pause collections processing.">
           {agent.isError ? <ErrorState error={agent.error} retry={agent.refetch} /> : agent.isPending ? <TableSkeleton label="Loading agent status" /> : <div className="setting-line">
             <div><strong>Processing</strong><AgentStatusIndicator status={agent.data} mock={mock} /></div>
@@ -122,6 +127,16 @@ export function SettingsPage() {
             {agent.data.canPause && <Button disabled={operation.isPending} onClick={() => operation.mutate('pause')}><PauseIcon size={16} aria-hidden="true" />{mock ? 'Pause simulator' : 'Pause agent'}</Button>}
           </div>}
         </SettingsSection>
+</>}
+        {operations.data && <SettingsSection id="runtime" title="Processing status" description="Mailbox processing and model availability.">
+          <dl className="operational-fields">
+          <div><dt>Primary model</dt><dd>{operations.data.model}</dd></div>
+          <div><dt>Retry model</dt><dd>{operations.data.fallback || 'None configured'}</dd></div>
+          <div><dt>Last heartbeat</dt><dd>{operations.data.heartbeat ? new Date(operations.data.heartbeat).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Unknown'}</dd></div>
+          <div><dt>Due jobs</dt><dd>{operations.data.due}</dd></div>
+          <div><dt>Delivery issues</dt><dd>{operations.data.deliveryIssues}</dd></div>
+          </dl>
+        </SettingsSection>}
         <SettingsSection id="mailbox" title="Mailbox integration" description="Connection and sync status from the service.">
           {agent.isError ? <p className="muted">Mailbox status is unavailable.</p> : agent.isPending ? <TableSkeleton label="Loading mailbox status" /> : <dl className="operational-fields">
             <div><dt>Gmail connection</dt><dd><Badge dot tone={agent.data.mailbox === 'connected' ? 'green' : agent.data.mailbox === 'error' ? 'red' : 'neutral'}>{agent.data.mailbox === 'connected' ? 'Connected' : agent.data.mailbox === 'error' ? 'Connection error' : 'Disconnected'}</Badge></dd></div>
@@ -131,7 +146,7 @@ export function SettingsPage() {
         {settings.isError ? <SettingsSection id="schedule" title="Collection playbook"><ErrorState error={settings.error} retry={settings.refetch} /></SettingsSection>
           : settings.isPending ? <SettingsSection id="schedule" title="Collection playbook"><TableSkeleton label="Loading playbook" /></SettingsSection>
           : <TimingSettings key={settings.data.version} settings={settings.data} />}
-        <SettingsSection id="safety" title="Safety controls" description="Delivery mode and test recipients reported by the service.">
+        <SettingsSection id="safety" title="Safety controls" description="Only authorized inboxes can receive reminders.">
           <dl className="operational-fields">
             <div><dt>Email delivery</dt><dd>{settings.data ? settings.data.emailMode === 'real' ? 'Real email' : 'Dry run' : 'Unavailable'}</dd></div>
             <div><dt>Authorized recipients</dt><dd>{settings.data ? settings.data.authorizedRecipients.join(', ') || 'None configured' : 'Unavailable'}</dd></div>
@@ -140,9 +155,9 @@ export function SettingsPage() {
         {showScenarios && <SettingsSection id="demo" title="Demo environment" description={api.datasetLabel}>
           <div className="demo-heading"><h3>Demo scenarios</h3><DataNotice>Scenarios update local records without sending email or calling a model.</DataNotice></div>
           <div className="scenario-controls">
-            <label>Scenario<select aria-label="Scenario" value={scenario} onChange={event => setScenario(event.target.value as DemoScenario)}>
+            <label>Scenario<FilterSelect label="Scenario" value={scenario} onValueChange={selected => setScenario(selected as DemoScenario)}>
               {scenarioOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select></label>
+            </FilterSelect></label>
             <Button variant="primary" disabled={operation.isPending || agent.data?.processing === 'paused'} onClick={() => operation.mutate('simulate')}><PlayIcon size={15} aria-hidden="true" />{operation.isPending && operation.variables === 'simulate' ? 'Running…' : 'Run scenario'}</Button>
           </div>
           {agent.data?.processing === 'paused' && <p className="muted">Enable the simulator to run another scenario.</p>}

@@ -99,6 +99,7 @@ export interface AgentStatus {
   canPause: boolean
 }
 export interface AgentSettings {
+  demo?:boolean
   version: number
   emailMode: 'dry_run' | 'real'
   timing: 'demo' | 'real'
@@ -112,3 +113,27 @@ export interface AgentSettings {
 export type DemoScenario = 'dispute' | 'payment_claim' | 'promise' | 'missed_promise' | 'no_response'
 export type SettingsPatch = Pick<AgentSettings, 'version' | 'timing' | 'secondsPerDay' | 'graceDays'>
 export interface ResolutionInput { action: CaseResolution; note: string; version: number }
+
+export interface Generation {
+  model: string; state: string; durationMs: number
+  input?: number; output?: number; cached?: number; reasoning?: number
+  estimatedUsd?: number; ratesPerMillion?: number[]
+}
+export interface RunRecord extends AgentRun {
+  invoiceIds: string[]
+  receivedAt: string
+  usage: { mode?: string; localInjection?: boolean; timing?:Record<string,number|null>; attempt?:number; generations: Generation[]; tools: { name: string; state: string; durationMs: number }[]; promptVersion: string; decisions?: {action:string;invoices:string[]}[]; validation?:string; failureClass?:string } | null
+  actions: {type:string; description:string; reason?:string}[]
+}
+export interface Operations {
+  verified:number; closedUnpaid:number; due:number; deliveryIssues:number
+  heartbeat:string|null; model:string; fallback:string|null; unmatched:{id:string;at:string;subject:string;body:string}[]
+}
+
+export interface DemoState {
+  active: { sample:number; tag:string; invoices:string[]; submitted?:boolean; accepted?:boolean }|null
+  real:boolean; enabled:boolean; clock:string; seconds:number; mailbox:string; syncedAt:string|null
+  steps:number[]; schedule:{kind:string;at:string;wall:string;step:number|null}[]
+  scenarios:{sample:number;body:string;invoices:{id:string;customer:string;due:string;amount:number}[]}[]
+  reminders:number; inbound:boolean
+}

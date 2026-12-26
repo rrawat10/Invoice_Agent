@@ -32,7 +32,7 @@ test('keyboard search opens the right invoice page and dock without obscuring th
 
 test('review rows respond to keyboard navigation and cancelling a decision restores focus', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/')
+  await page.goto('/attention')
   const queue = page.getByRole('list', { name: 'Review cases' })
   await queue.getByRole('button', { name: 'INV-103' }).focus()
   await page.keyboard.press('ArrowDown')
@@ -47,11 +47,12 @@ test('review rows respond to keyboard navigation and cancelling a decision resto
   await expect(decision).toBeFocused()
   await expect(page.getByLabel('8 open cases')).toBeVisible()
 
-  await page.getByLabel('Sort cases').selectOption('balance-desc')
+  await page.getByLabel('Sort cases').click()
+  await page.locator('[role="option"][data-choice="balance-desc"]').click()
   const first = queue.getByRole('button').first()
   await expect(first).toHaveAttribute('aria-label', 'INV-104')
   await page.reload()
-  await expect(page.getByLabel('Sort cases')).toHaveValue('balance-desc')
+  await expect(page.getByLabel('Sort cases')).toHaveAttribute('data-choice', 'balance-desc')
   await expect(first).toHaveAttribute('aria-label', 'INV-104')
   await expect(queue.getByRole('button', { name: 'INV-104' })).toHaveAttribute('aria-current', 'true')
 })

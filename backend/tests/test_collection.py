@@ -85,6 +85,11 @@ def test_real_graph_dispute_persists_source_and_review_resolution_is_versioned(w
     job = claim(now())
     assert job.kind == "reply"
     process_reply(job, now(), model=fake)
+    runs = web.get("/api/runs")
+    assert runs.status_code == 200
+    (attempt,) = runs.json()
+    assert len(attempt["usage"]["generations"]) == 2
+    assert len(attempt["usage"]["tools"]) == 1
     assert fake.calls == 2
     case = web.get("/api/cases").json()[0]
     assert case["reason"] == "dispute"
@@ -186,7 +191,8 @@ def test_dry_run_playbook_and_true_silence(web):
     with sessions()() as session:
         subjects = set(session.scalars(select(Delivery.subject)))
     assert subjects == {
-        f"{step}: INV-1 [Customer: Demo supply]" for step in ("Reminder", "Follow-up", "Final notice")
+        f"{step}: INV-1 [Email: original@example.invalid] [Customer: Demo supply]"
+        for step in ("Reminder", "Follow-up", "Final notice")
     }
 
 
@@ -212,6 +218,16 @@ def test_shared_mailbox_customer_tag_narrows_scope_without_overriding_invoice(we
         )
     activate(web, "INV-3")
 
+    assert inbound(
+        "I'll check.",
+        subject="Re: INV-1 [Email: original@example.invalid] [Customer: Demo supply]",
+        provider_id="tagged",
+    )
+    assert not inbound(
+        "I'll check.",
+        subject="Re: INV-1 [Email: other@example.invalid] [Customer: Demo supply]",
+        provider_id="mismatch",
+    )
     assert inbound("I'll check.", subject="Re: [Customer: Demo supply]", provider_id="scoped")
     assert not inbound("I'll check.", subject="Re: INV-3 [Customer: Demo supply]", provider_id="conflicting")
     assert inbound("I'll check.", subject="Re: INV-3", provider_id="untagged")
@@ -221,10 +237,87 @@ def test_shared_mailbox_customer_tag_narrows_scope_without_overriding_invoice(we
         assert session.get_one(Message, "untagged").candidate_ids == ["INV-3"]
 
 
+def test_spam_requires_exact_authorized_thread_and_reference(web, monkeypatch):
+    monkeypatch.setenv("GMAIL_CUSTOMER_ACCOUNT", "review-test@example.com")
+    config.cache_clear()
+    activate(web)
+    with sessions()() as session, session.begin():
+        session.add(
+            Message(
+                id="out",
+                thread_id="thread",
+                rfc_id="<actual@example.com>",
+                sender="agent-test@example.com",
+                recipient="review-test@example.com",
+                subject="INV-1",
+                body="Reminder",
+                direction="outbound",
+                received_at=now(),
+            )
+        )
+        session.flush()
+
+        def ingest(thread, refs, key):
+            reply = Incoming(
+                key,
+                thread,
+                None,
+                "review-test@example.com",
+                "Re: INV-1",
+                "I dispute the total.",
+                now(),
+                [],
+                refs,
+                spam=True,
+            )
+            return persist_inbound(session, reply, "agent-test@example.com")
+
+        assert not ingest("thread", (), "no-reference")
+        assert not ingest("different", ("<actual@example.com>",), "wrong-thread")
+        assert not ingest("thread", ("<forged@example.com>",), "wrong-id")
+        assert ingest("thread", ("<actual@example.com>",), "verified")
+        assert not ingest("thread", ("<actual@example.com>",), "verified")
+
+
+def test_transient_gemini_error_retries_using_fallback(web, monkeypatch):
+    from google.genai.errors import ServerError
+
+    monkeypatch.setenv("MODEL_FALLBACK", "alternate")
+    config.cache_clear()
+    activate(web)
+    assert inbound("We dispute the delivery charge.")
+    models = []
+
+    def investigate(context, *, model=None, model_name=None):
+        models.append(model_name)
+        if not model_name:
+            raise ServerError(503, {"error": {"message": "Unavailable"}})
+        return Decision(proposals=[decision("dispute", "delivery charge")])
+
+    monkeypatch.setattr("ledger.worker.decide", investigate)
+    job = claim(now())
+    process_reply(job, now())
+    retry = claim(now() + timedelta(seconds=20))
+    assert retry.id == job.id
+    process_reply(retry, now())
+    assert models == [None, "alternate"]
+    with sessions()() as session:
+        saved = session.get_one(Job, job.id)
+        assert saved.state == "done" and saved.failure is None
+    assert web.get("/api/cases").json()[0]["reason"] == "dispute"
+
+
 def test_delivery_lost_response_recovers_without_second_send(web, monkeypatch):
     monkeypatch.setenv("OUTBOUND_EMAIL_ENABLED", "true")
     config.cache_clear()
     activate(web)
+
+    with sessions()() as session, session.begin():
+        from ledger.models import Runtime
+
+        state = session.get_one(Runtime, 1)
+        state.sync_at = now()
+        state.mailbox = "connected"
 
     class LostReceipt:
         sends = 0
@@ -260,7 +353,9 @@ def test_unsubscribe_blocks_the_address_even_for_another_invoice(web):
     activate(web)
     activate(web, "INV-2")
     assert inbound("Unsubscribe")
-    process_reply(claim(now()), now())
+    model = FakeReplyModel(answer=[decision("stop", "Unsubscribe")])
+    process_reply(claim(now()), now(), model=model)
+    assert model.calls == 2
     cases = web.get("/api/cases").json()
     assert cases and cases[0]["allowedActions"] == ["close_invoice"]
     job = claim(now() + timedelta(seconds=20))
@@ -355,3 +450,33 @@ def test_expired_delivery_lease_can_be_reclaimed_without_a_second_owner(web):
     process_reminder(recovered, clock + timedelta(minutes=5), None)
     with sessions()() as session:
         assert session.get(Delivery, original.id).state == "simulated"
+
+
+def test_parallel_reply_guards_the_candidate_scope(web):
+    activate(web)
+    activate(web, "INV-2")
+    assert inbound("I have a question.")
+    reply = claim(now())
+    assert reply.kind == "reply"
+    assert "INV-1" in reply.reply_scope
+    assert not claim(now(), busy_scope=["INV-1", "INV-2"])
+    independent = claim(now(), busy_scope=["INV-1"])
+    assert independent.invoice_id == "INV-2"
+    assert independent.kind == "remind"
+
+
+def test_nonbinding_update_has_no_financial_effect(web):
+    activate(web)
+    assert inbound("The approval committee meets soon. The approval date is unclear.")
+    fake = FakeReplyModel(
+        answer=[
+            decision("other", "The approval committee meets soon."),
+            decision("ambiguous", "The approval date is unclear."),
+        ]
+    )
+    process_reply(claim(now()), now(), model=fake)
+    assert web.get("/api/invoices/INV-1").json()["status"] == "chasing"
+    assert web.get("/api/cases").json() == []
+    with sessions()() as session:
+        assert session.scalar(select(Promise)) is None
+        assert session.scalar(select(Payment)) is None

@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
-    cacheDir: env.VITE_DATA_MODE === 'live' ? 'node_modules/.vite-live' : 'node_modules/.vite',
+    cacheDir: env.LEDGER_DEMO_PORT ? 'node_modules/.vite-interview' : env.VITE_DATA_MODE === 'live' ? 'node_modules/.vite-live' : 'node_modules/.vite',
     plugins: [
       react(), tailwind(),
       {

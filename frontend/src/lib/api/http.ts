@@ -1,3 +1,5 @@
+import type { DemoState } from '../../types/domain'
+import type { RunRecord, Operations } from '../../types/domain'
 import type { ActivityEvent, AgentSettings, AgentStatus, EmailMessage, Invoice, ResolutionInput, ReviewCase, SettingsPatch } from '../../types/domain'
 import { ApiError } from './contracts'
 import type { DataAdapter } from './contracts'
@@ -33,6 +35,10 @@ export class HttpAdapter implements DataAdapter {
     }
   }
 
+  demoState = (signal?:AbortSignal) => this.send<DemoState>('/demo',{signal})
+  demoCommand = (path:string, body:object) => this.send<unknown>('/demo/'+path,{method:'POST',body:JSON.stringify(body)})
+  runs = (signal?: AbortSignal) => this.send<RunRecord[]>('/runs', { signal })
+  operations = (signal?: AbortSignal) => this.send<Operations>('/operations', { signal })
   invoices = (signal?: AbortSignal) => this.send<Invoice[]>('/invoices', { signal })
   invoice = (id: string, signal?: AbortSignal) => this.send<Invoice>(`/invoices/${encodeURIComponent(id)}`, { signal })
   activate = (id: string, input: { version: number; recipient?: string }) => this.send<Invoice>(`/invoices/${encodeURIComponent(id)}/activate`, {

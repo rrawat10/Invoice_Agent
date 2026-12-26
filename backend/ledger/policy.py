@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .config import IST
+from .demotime import business_time, wall_time
 from .models import (
     Association,
     Case,
@@ -32,10 +33,6 @@ ACTIONS = {
 }
 REVIEW_PAYMENT_BLOCKS = {"Partial claim", "Unallocated claim", "Unverified amount", "Additional dispute"}
 AMOUNTS = re.compile(r"(?<![\w.\-])\d[\d,]*(?:\.\d{1,2})?(?![\w]|\.\d)")
-PARTIAL = re.compile(
-    r"\b(?:part(?:ial)? payment|paid (?:only )?part|tds|balance will follow)\b", re.IGNORECASE
-)
-REMAINDER = re.compile(r"\b(?:rest|remainder|balance)\b", re.IGNORECASE)
 PRIORITY = {
     "stop": 0,
     "contact_change": 1,
@@ -101,6 +98,7 @@ class Proposal(BaseModel):
     evidence: str = Field(min_length=2, max_length=600)
     rationale: str = Field(min_length=2, max_length=500)
     installments: list[Commitment] = Field(default_factory=list, max_length=4)
+    partial_claim: bool = False
     claimed_amount: Decimal | None = Field(default=None, gt=0, le=Decimal("1000000000"), decimal_places=2)
     claimed_date: date | None = None
     payment_reference: str | None = Field(default=None, max_length=100)
@@ -109,8 +107,12 @@ class Proposal(BaseModel):
     def supported_fields(self):
         if (self.kind == "promise") != bool(self.installments):
             raise ValueError("A promise requires one or more explicit commitments.")
-        if self.kind != "payment_claim" and any(
-            value is not None for value in (self.claimed_amount, self.claimed_date, self.payment_reference)
+        if self.kind != "payment_claim" and (
+            self.partial_claim
+            or any(
+                value is not None
+                for value in (self.claimed_amount, self.claimed_date, self.payment_reference)
+            )
         ):
             raise ValueError("Payment claim details require a payment claim.")
         return self
@@ -375,16 +377,23 @@ def expiry(clock: datetime, date_value: date) -> datetime:
 def apply_decision(
     session: Session, intake: Intake, source: Message, decision: Decision, clock: datetime, run_id: str
 ) -> None:
+    from .gmail import authored
+
     requested = {invoice_id for proposal in decision.proposals for invoice_id in proposal.invoice_ids}
     if not requested <= intake.versions.keys():
         raise PolicyError("Agent requested an invoice outside the verified scope.")
     for proposal in decision.proposals:
         evidence = " ".join(proposal.evidence.split()).casefold()
-        if not evidence or evidence not in " ".join(source.body.split()).casefold():
+        if not evidence or evidence not in " ".join(authored(source.body).split()).casefold():
             raise PolicyError("Agent proposed an action without a verbatim customer quotation.")
         if len(set(proposal.invoice_ids)) != len(proposal.invoice_ids):
             raise PolicyError("Agent returned duplicate invoice references.")
-    associated = requested | set(intake.authoritative_ids)
+    # A vague reference cannot by itself put a different account item on hold.
+    # Keep the full original proposal for audit, but apply it only to grounded links.
+    grounded = set(intake.authoritative_ids) | {
+        key for p in decision.proposals if p.kind not in {"other", "ambiguous"} for key in p.invoice_ids
+    }
+    associated = (requested & grounded) | set(intake.authoritative_ids)
     for invoice_id in sorted(associated):
         invoice = lock_invoice(session, invoice_id)
         if invoice.version != intake.versions[invoice_id]:
@@ -412,6 +421,21 @@ def apply_decision(
         invoice.version += 1
         if invoice.status not in TERMINAL:
             actions = [proposal for proposal in decision.proposals if invoice_id in proposal.invoice_ids]
+            # Uncertainty about a nonbinding update is not itself a dispute.
+            # Preserve standalone and financially consequential review flags.
+            if {action.kind for action in actions} == {"other", "ambiguous"}:
+                for action in actions:
+                    if action.kind == "ambiguous":
+                        event(
+                            session,
+                            "decision_recorded",
+                            "Recorded uncertainty alongside the reply.",
+                            invoice=invoice,
+                            actor="agent",
+                            reason=action.rationale,
+                            run_id=run_id,
+                        )
+                actions = [action for action in actions if action.kind != "ambiguous"]
             for proposal in sorted(actions, key=lambda item: PRIORITY[item.kind]):
                 apply_proposal(session, invoice, proposal, source, clock, run_id)
 
@@ -420,6 +444,14 @@ def apply_proposal(
     session: Session, invoice: Invoice, p: Proposal, source: Message, clock: datetime, run_id: str
 ) -> None:
     if p.kind == "other":
+        event(
+            session,
+            "decision_recorded",
+            "Logged a response without a new financial instruction.",
+            invoice=invoice,
+            actor="agent",
+            run_id=run_id,
+        )
         return
     grounded_amounts = {minor(Decimal(value.replace(",", ""))) for value in AMOUNTS.findall(p.evidence)}
     if p.kind == "promise":
@@ -430,7 +462,7 @@ def apply_proposal(
             len(p.invoice_ids) == 1
             and sum(item.remaining_balance for item in p.installments) == 1
             and p.installments[-1].remaining_balance
-            and bool(REMAINDER.search(p.evidence))
+            and explicit_total > 0
         )
         amounts = []
         for item in p.installments:
@@ -442,7 +474,9 @@ def apply_proposal(
             elif item.remaining_balance and inferred_remainder:
                 amount = invoice.balance - explicit_total - existing_total
             amounts.append(amount)
-        deadlines = [expiry(clock, item.due_date) for item in p.installments]
+        settings = runtime(session)
+        effective = business_time(settings, source.received_at)
+        deadlines = [wall_time(settings, expiry(effective, item.due_date)) for item in p.installments]
         valid = (
             bool(amounts)
             and all(0 < value <= invoice.balance for value in amounts)
@@ -450,7 +484,8 @@ def apply_proposal(
             and all(item.amount is None or minor(item.amount) in grounded_amounts for item in p.installments)
             and sorted(set(deadlines)) == deadlines
             and all(
-                source.received_at < value <= source.received_at + timedelta(days=366) for value in deadlines
+                source.received_at < value <= wall_time(settings, effective + timedelta(days=366))
+                for value in deadlines
             )
             and (
                 len(p.invoice_ids) == 1
@@ -526,11 +561,16 @@ def apply_proposal(
             fields.append(
                 {"label": "Unallocated claim", "value": "The reply did not identify individual amounts."}
             )
-        elif PARTIAL.search(source.body):
+        elif p.partial_claim:
             fields.append({"label": "Partial claim", "value": "The full balance is not claimed as received."})
-        if p.payment_reference and p.payment_reference.casefold() in source.body.casefold():
+        if p.partial_claim and not any(field["label"] == "Partial claim" for field in fields):
+            fields.append({"label": "Partial claim", "value": "Verify the outstanding balance."})
+        if p.payment_reference and p.payment_reference.casefold() in p.evidence.casefold():
             fields.append({"label": "Payment reference", "value": p.payment_reference})
-        if p.claimed_date and p.claimed_date <= source.received_at.astimezone(IST).date():
+        if (
+            p.claimed_date
+            and p.claimed_date <= business_time(runtime(session), source.received_at).astimezone(IST).date()
+        ):
             fields.append({"label": "Reported payment date", "value": p.claimed_date.isoformat()})
         reason = "payment_claim"
     else:

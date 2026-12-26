@@ -19,7 +19,14 @@ class Config(BaseSettings):
     ledger_api_password: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
     google_api_key: SecretStr = SecretStr("")
+    demo_directory: Path | None = None
+
+    @property
+    def demo(self) -> bool:
+        return self.ledger_schema.startswith("ledger_demo_")
+
     model_name: str = "gemini-3.8-flash"
+    model_fallback: str = ""
     model_timeout_seconds: int = Field(default=25, ge=5, le=60)
     gmail_credentials_file: Path = Path("../.ledger-private/client_secret.json")
     gmail_agent_token_file: Path = Path("../.ledger-private/agent-oauth-token.json")
@@ -62,13 +69,14 @@ def engine():
     cfg = config()
     return create_engine(
         cfg.database_dsn,
-        pool_size=3,
-        max_overflow=1,
-        pool_timeout=5,
+        # Each API and worker has its own pool. Keep spare sessions available on the shared pooler.
+        pool_size=2,
+        max_overflow=2,
+        pool_timeout=22,
         pool_pre_ping=True,
         pool_recycle=900,
         hide_parameters=True,
-        connect_args={"connect_timeout": 5},
+        connect_args={"connect_timeout": 12},
         execution_options={"schema_translate_map": {"ledger": cfg.ledger_schema}},
     )
 

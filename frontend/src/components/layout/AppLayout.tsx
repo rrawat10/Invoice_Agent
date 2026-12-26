@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { EnvelopeSimpleIcon, GearSixIcon, TrayIcon, InfoIcon, ListIcon, PulseIcon, ReceiptIcon, SidebarSimpleIcon, XIcon } from '@phosphor-icons/react'
+import { SquaresFourIcon, EnvelopeSimpleIcon, GearSixIcon, TrayIcon, InfoIcon, ListIcon, PulseIcon, ReceiptIcon, SidebarSimpleIcon, XIcon } from '@phosphor-icons/react'
 import { NavLink, Outlet } from 'react-router'
 import { Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -13,7 +13,8 @@ import { ThemeControl } from './ThemeControl'
 import { RecordSearch } from './RecordSearch'
 
 const navigation = [
-  { label: 'Needs attention', path: '/', icon: TrayIcon },
+  { label: 'Overview', path: '/', icon: SquaresFourIcon },
+  { label: 'Needs attention', path: '/attention', icon: TrayIcon },
   { label: 'All invoices', path: '/invoices', icon: ReceiptIcon },
   { label: 'Activity', path: '/activity', icon: PulseIcon },
   { label: 'Settings', path: '/settings', icon: GearSixIcon },
@@ -44,13 +45,15 @@ export function AppSidebar({ compact, onToggle, mobile, onClose }: { compact: bo
       {mobile && <Button variant="ghost" size="icon" aria-label="Close navigation" onClick={onClose}><XIcon size={18} /></Button>}
     </div>
     <nav aria-label="Main navigation">
-      {navigation.map(({ label, path, icon: Icon }) => <NavLink end key={path} to={path} onClick={onClose} aria-label={label} title={label}
+      {navigation.map(({ label, path, icon: Icon }) => <div key={path} className="nav-item">
+        {(path === '/' || path === '/activity') && <div className="sidebar-copy nav-section">{path === '/' ? 'Workspace' : 'Operations'}</div>}
+        <NavLink end={path !== '/activity'} to={path} onClick={onClose} aria-label={label} title={label}
         className={({ isActive }) => `nav-link ${isActive ? 'nav-active' : ''}`}>
         {({ isActive }) => <><Icon size={19} weight={isActive ? 'duotone' : 'regular'} aria-hidden="true" />
           <span className="sidebar-copy">{label}</span>
-          {path === '/' && count !== undefined && <span className="nav-count" aria-label={`${count} open cases`}>{count}</span>}
+          {path === '/attention' && count !== undefined && <span className="nav-count" aria-label={`${count} open cases`}>{count}</span>}
         </>}
-      </NavLink>)}
+      </NavLink></div>)}
     </nav>
     <div className="sidebar-footer">
       <div className="connection-line" title={mailbox}><EnvelopeSimpleIcon size={16} aria-hidden="true" /><span className="sidebar-copy">{mailbox}</span></div>
@@ -63,6 +66,7 @@ export function AppSidebar({ compact, onToggle, mobile, onClose }: { compact: bo
 
 export function AppHeader({ onMenu }: { onMenu: () => void }) {
   const api = useAdapter()
+  const settings = useQuery(queries(api).settings)
   const agent = useQuery(queries(api).agent)
   return <header className="app-header">
     <div className="app-context">
@@ -72,7 +76,11 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
     <div className="header-indicators">
       <RecordSearch />
       <span className="header-agent"><AgentStatusIndicator status={agent.data} error={agent.isError} mock={api.mode === 'mock'} /></span>
-      <span className="environment-label" title={api.datasetLabel}>{api.mode === 'mock' ? 'Demo mode' : 'Live mode'}</span>
+      <span className="environment-label" title={api.datasetLabel}>
+        {api.mode === 'mock' ? 'Demo mode' : settings.data?.demo
+          ? (settings.data.emailMode === 'real' ? 'Demo / Gmail' : 'Demo / Local')
+          : 'Live mode'}
+      </span>
       <ThemeControl />
     </div>
   </header>

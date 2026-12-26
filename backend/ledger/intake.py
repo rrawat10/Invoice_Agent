@@ -1,8 +1,9 @@
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .gmail import CUSTOMER_SUBJECT_TAG, IDS, Incoming, customer_subject_label
-from .models import Association, Invoice, Job, Message
+from .config import config
+from .gmail import CUSTOMER_SUBJECT_TAG, EMAIL_SUBJECT_TAG, IDS, Incoming, authored, customer_subject_label
+from .models import Association, Invoice, Job, Message, now
 from .policy import TERMINAL, event
 
 
@@ -30,10 +31,21 @@ def matching_invoices(session: Session, incoming: Incoming) -> tuple[list[str], 
         )
     )
     # Match an invoice number in authored content; quoted reminders can support a thread, not override it.
-    authored = "\n".join(line for line in incoming.body.splitlines() if not line.lstrip().startswith(">"))
+    body = authored(incoming.body)
     tag = CUSTOMER_SUBJECT_TAG.search(incoming.subject)
     subject = incoming.subject[: tag.start()] if tag else incoming.subject
-    exact = {part.upper() for part in IDS.findall(f"{subject}\n{authored}")} & permitted.keys()
+    email_tag = EMAIL_SUBJECT_TAG.search(subject)
+    if email_tag:
+        subject = subject[: email_tag.start()]
+    exact = {part.upper() for part in IDS.findall(f"{subject}\n{body}")}
+    if not exact <= permitted.keys():
+        return [], []
+    if len(thread_ids) > 1 or (thread_ids and exact and not thread_ids.intersection(exact)):
+        return [], []
+    if thread_ids and any(
+        permitted[key].customer_id != permitted[next(iter(thread_ids))].customer_id for key in exact
+    ):
+        return [], []
     anchors = thread_ids or exact
     customers = {permitted[reference].customer_id for reference in anchors}
     if tag:
@@ -47,6 +59,16 @@ def matching_invoices(session: Session, incoming: Incoming) -> tuple[list[str], 
         if len(tagged) != 1 or (customers and customers != tagged):
             return [], []
         customers = tagged
+    if email_tag:
+        address = email_tag[1].strip().casefold()
+        matching = {
+            invoice.customer_id
+            for invoice in permitted.values()
+            if invoice.customer.source_email.casefold() == address
+        }
+        if len(matching) != 1 or (customers and customers != matching):
+            return [], []
+        customers = matching
     if not customers:
         customers = {invoice.customer_id for invoice in permitted.values()}
     if len(customers) != 1:
@@ -56,8 +78,44 @@ def matching_invoices(session: Session, incoming: Incoming) -> tuple[list[str], 
 
 
 def persist_inbound(session: Session, incoming: Incoming, mailbox: str) -> bool:
+    cfg = config()
+    # The worker only admits replies in this demo's outbound threads.
+    if cfg.demo and cfg.outbound_email_enabled:
+        from .policy import runtime
+
+        scenario = runtime(session).scenario
+        if not scenario or scenario["tag"] not in incoming.subject:
+            return False
+        if not session.scalar(
+            select(Message.id)
+            .where(
+                Message.thread_id == incoming.thread_id,
+                Message.direction == "outbound",
+                Message.recipient == incoming.sender,
+                Message.rfc_id.in_(incoming.references),
+            )
+            .limit(1)
+        ):
+            return False
+    elif not cfg.demo and "[ledger demo " in incoming.subject.casefold():
+        return False
     if session.get(Message, incoming.id):
         return False
+    if incoming.spam:
+        # Only recover a reply to our own specific reminder in the same Gmail thread.
+        if incoming.sender != config().gmail_customer_account.strip().lower():
+            return False
+        original = session.scalar(
+            select(Message.id).where(
+                Message.direction == "outbound",
+                Message.sender == mailbox,
+                Message.recipient == incoming.sender,
+                Message.thread_id == incoming.thread_id,
+                Message.rfc_id.in_(incoming.references),
+            )
+        )
+        if not original:
+            return False
     scope, matched = matching_invoices(session, incoming)
     if not scope:
         event(
@@ -76,6 +134,7 @@ def persist_inbound(session: Session, incoming: Incoming, mailbox: str) -> bool:
                 subject=incoming.subject,
                 body=incoming.body,
                 received_at=incoming.at,
+                ingested_at=now(),
                 direction="inbound",
                 attachments=incoming.attachments,
             )
@@ -90,6 +149,7 @@ def persist_inbound(session: Session, incoming: Incoming, mailbox: str) -> bool:
         subject=incoming.subject,
         body=incoming.body,
         received_at=incoming.at,
+        ingested_at=now(),
         direction="inbound",
         attachments=incoming.attachments,
         candidate_ids=scope,

@@ -9,7 +9,7 @@
 .table-toolbar .search-field { width: min(235px, 100%); }
 .record-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
 .record-filters .filter-select { max-width: 200px; }
-.table-scroll { position: relative; overflow: auto; scrollbar-width: thin; flex: 1; min-height: 0; }
+.table-scroll { position: relative; overflow: auto; flex: 1; min-height: 0; }
 .table-scroll:focus-visible { outline-offset: -2px; }
 .data-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: 13px; line-height: 1.35; }
 .data-table th, .data-table td { padding: 6px 10px; border-bottom: 1px solid var(--separator); }
@@ -81,7 +81,7 @@
 .tabs-list button { min-height: 38px; padding: 5px 1px 4px; border-bottom: 2px solid transparent; color: var(--muted-foreground); font-size: 13px; font-weight: 500; }
 .tabs-list button:hover { color: var(--foreground); }
 .tabs-list button[data-state="active"] { color: var(--link); border-bottom-color: var(--primary); font-weight: 600; }
-.drawer-body { flex: 1; overflow: auto; min-height: 0; padding: 14px var(--panel-pad) 22px; scrollbar-width: thin; }
+.drawer-body { flex: 1; overflow: auto; min-height: 0; padding: 14px var(--panel-pad) 22px; }
 .detail-section { padding: 11px 0; border-bottom: 1px solid var(--border); }
 .detail-section:first-child { padding-top: 2px; }
 .detail-section:last-child { border: 0; }
@@ -202,7 +202,7 @@
 .demo-heading h3 { margin-top: 0; }
 .timing-form { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 8px; }
 .timing-form label, .scenario-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 550; min-width: 0; }
-.timing-form select, .timing-form input, .scenario-controls select { width: 100%; font-weight: 400; }
+.timing-form .filter-select, .timing-form input, .scenario-controls .filter-select { width: 100%; font-weight: 400; }
 .timing-footer, .full-row { grid-column: 1 / -1; }
 .timing-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 12px; color: var(--muted-foreground); }
 .data-notice { display: flex; align-items: flex-start; gap: 7px; color: var(--muted-foreground); font-size: 13px; }

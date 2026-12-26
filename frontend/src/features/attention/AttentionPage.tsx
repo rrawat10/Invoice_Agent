@@ -90,11 +90,11 @@ export function AttentionPage() {
       </div>
       <div className="queue-facets">
         {!resolved && <FilterSelect label="Case reason" value={reason ?? ''} active={!!reason} icon={<FunnelSimpleIcon size={15} aria-hidden="true" />}
-          onChange={event => change({ filter: event.target.value || null, case: null })}>
+          onValueChange={selected => change({ filter: selected || null, case: null })}>
           <option value="">All reasons</option>{reasonOptions.map(value => <option key={value} value={value}>{reasons[value].plural}</option>)}
         </FilterSelect>}
         <FilterSelect label="Sort cases" value={sort.id} icon={<SortDescendingIcon size={15} aria-hidden="true" />}
-          onChange={event => change({ sort: event.target.value === 'newest' ? null : event.target.value })}>
+          onValueChange={selected => change({ sort: selected === 'newest' ? null : selected })}>
           {sortOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </FilterSelect>
       </div>

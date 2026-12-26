@@ -20,7 +20,7 @@ export class MockAdapter implements DataAdapter {
   private state: DemoState
 
   constructor(private readonly dataset: Dataset = publicDataset, private readonly store: Store = localStorage, assignment = false) {
-    this.datasetLabel = assignment ? 'Local assignment dataset' : 'Synthetic demo dataset'
+    this.datasetLabel = assignment ? 'Private local data' : 'Example workspace'
     this.key = `ledger-mock-v1-${assignment ? 'assignment' : 'demo'}`
     this.state = this.read() ?? makeSeed(dataset)
   }

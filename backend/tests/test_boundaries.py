@@ -93,6 +93,25 @@ def test_assignment_baseline_if_available():
     assert {reference for sample in samples for reference in sample.invoice_ids} <= {row.id for row in rows}
 
 
+def test_send_records_provider_message_id_without_resending():
+    from unittest.mock import MagicMock
+
+    from ledger.gmail import Gmail
+
+    gmail = Gmail.__new__(Gmail)
+    gmail.address = "agent@example.com"
+    gmail.users = MagicMock()
+    messages = gmail.users.messages.return_value
+    messages.send.return_value.execute.return_value = {"id": "sent-id", "threadId": "thread"}
+    messages.get.return_value.execute.return_value = {
+        "payload": {"headers": [{"name": "Message-Id", "value": "<actual@example.com>"}]}
+    }
+    receipt = gmail.send("buyer@example.com", "Test", "Body", "<requested@example.invalid>")
+    assert receipt["rfc_id"] == "<actual@example.com>"
+    messages.send.return_value.execute.assert_called_once_with(num_retries=0)
+    assert messages.get.call_args.kwargs["id"] == "sent-id"
+
+
 def test_gmail_cursor_dedupes_ids_and_reads_only_authenticated_sender_data():
     from unittest.mock import MagicMock
 
@@ -131,8 +150,33 @@ def test_gmail_cursor_dedupes_ids_and_reads_only_authenticated_sender_data():
         return response
 
     gmail.users.messages.return_value.get.side_effect = metadata
-    gmail.get_raw = MagicMock(return_value=MagicMock())
+    gmail.get_raw = MagicMock(return_value=MagicMock(sender="customer@example.com"))
     cursor, messages = gmail.inbound("100", None, {"customer@example.com"})
     assert cursor == "109" and len(messages) == 1
     gmail.get_raw.assert_called_once_with("a")
     assert gmail.users.messages.return_value.get.call_count == 2
+
+
+def test_history_cursor_uses_final_page_and_verifies_the_account_once():
+    from unittest.mock import MagicMock
+
+    from ledger.gmail import Gmail
+
+    mail = Gmail.__new__(Gmail)
+    mail.address = "agent@example.invalid"
+    mail._verified = False
+    mail.users = MagicMock()
+    mail.users.getProfile.return_value.execute.return_value = {
+        "emailAddress": mail.address,
+        "historyId": "105",
+    }
+    mail.users.history.return_value.list.return_value.execute.side_effect = [
+        {"nextPageToken": "p2", "historyId": "105"},
+        {"historyId": "107"},
+        {"historyId": "107"},
+    ]
+    senders = {"authorized@example.invalid"}
+    assert mail.inbound("100", None, senders) == ("107", [])
+    assert mail.inbound("107", None, senders) == ("107", [])
+    assert mail.users.getProfile.call_count == 1
+    assert mail.users.history.return_value.list.call_count == 3

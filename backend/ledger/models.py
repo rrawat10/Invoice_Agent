@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from typing import ClassVar
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -73,6 +74,7 @@ class Message(Base):
     direction: Mapped[str] = mapped_column(String(8))
     subject: Mapped[str] = mapped_column(String(500))
     body: Mapped[str] = mapped_column(Text)
+    ingested_at: Mapped[datetime | None] = mapped_column(nullable=True)
     received_at: Mapped[datetime] = mapped_column(index=True)
     attachments: Mapped[list] = mapped_column(JSON, default=list)
     candidate_ids: Mapped[list] = mapped_column(JSON, default=list)
@@ -129,6 +131,7 @@ class Payment(Base):
 
 
 class Job(Base):
+    reply_scope: ClassVar[list[str] | None] = None
     __tablename__ = "jobs"
     __table_args__ = (Index("ix_ledger_due_job", "state", "due_at"),)
     id: Mapped[str] = mapped_column(String(180), primary_key=True)
@@ -166,6 +169,7 @@ class Run(Base):
     finished_at: Mapped[datetime | None]
     trace_id: Mapped[str | None] = mapped_column(String(32))
     trace_url: Mapped[str | None] = mapped_column(String(600))
+    telemetry: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class Event(Base):
@@ -201,4 +205,5 @@ class Runtime(Base):
     mailbox: Mapped[str] = mapped_column(String(12), default="disconnected")
     sync_at: Mapped[datetime | None]
     cursor: Mapped[str | None] = mapped_column(String(30))
+    scenario: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     worker_at: Mapped[datetime | None]

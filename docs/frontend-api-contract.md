@@ -4,7 +4,7 @@ FastAPI implements the routes below. The shared frontend shapes are in [domain.t
 
 ## Conventions
 
-Use JSON with camelCase fields, stable opaque string IDs and version numbers. Datetimes are ISO 8601 with a UTC offset. Calendar-only invoice and due dates are `YYYY-MM-DD`. The workspace displays dates and times in Asia/Kolkata. Send INR amounts in rupees with up to two decimal places. Use exact decimal or minor units for backend calculations. The frontend displays the API’s `daysOverdue`, balances and `nextAction`. A list response is a JSON array for the assignment. Coordinate pagination before moving to larger live datasets.
+Use JSON with camelCase fields, stable opaque string IDs and version numbers. Datetimes are ISO 8601 with a UTC offset. Calendar-only invoice and due dates are `YYYY-MM-DD`. The workspace displays dates and times in Asia/Kolkata. Send INR amounts in rupees with up to two decimal places. Use exact decimal or minor units for backend calculations. The frontend displays the API’s `daysOverdue`, balances and `nextAction`. List endpoints return JSON arrays.
 
 | Method and route | Request | Successful response |
 | --- | --- | --- |
@@ -23,6 +23,20 @@ Use JSON with camelCase fields, stable opaque string IDs and version numbers. Da
 | GET /api/agent/status | — | `AgentStatus` |
 | POST /api/agent/start | — | Updated `AgentStatus` |
 | POST /api/agent/pause | — | Updated `AgentStatus` |
+
+## Processing and scenario routes
+
+| Method and path | Response or effect |
+| --- | --- |
+| GET /api/operations | Operational snapshot, model selection, delivery issues and unmatched replies |
+| GET /api/runs | Execution records with linked invoices, associated activity and available usage |
+| GET /api/runs/{id}/verify | Sanitized remote trace summary. Missing local trace IDs return 404. A remote read failure returns 503. |
+| GET /api/demo | Scenario selection, clock, active state and pending schedule |
+| POST /api/demo/start | Start one scenario in an empty demo workspace. The requested delivery mode must match the server. |
+| POST /api/demo/reply | Submit one customer response to the current scenario after its initial reminders. |
+| POST /api/demo/{action} | Pause, resume or reset using the current scenario tag. Reset requires a paused workspace with no unresolved delivery. |
+
+The scenario routes are mounted only for an isolated demo schema. The API checks the authorized recipient and the scenario identifier on the server.
 
 ## Models and decisions
 
@@ -49,6 +63,6 @@ Supported invoice statuses are `pending` (Pending), `chasing` (Chasing), `promis
 
 ## Errors and runtime behavior
 
-Use `{ "detail": "Human-readable error" }` for actionable errors. Expected HTTP statuses include 401 for missing authentication, 403 for permissions, 404 for a missing record, 409 for a concurrent update, 422 for invalid input or transition, and 503 for unavailable service. Standard FastAPI validation arrays show a generic status error until a field-level validation contract is agreed. On a resolution conflict, the frontend refetches the latest data and prompts the reviewer to inspect it.
+Use `{ "detail": "Human-readable error" }` for actionable errors. Expected HTTP statuses include 401 for missing authentication, 403 for permissions, 404 for a missing record, 409 for a concurrent update, 422 for invalid input or transition, and 503 for unavailable service. Standard FastAPI validation arrays show a generic status error when field details are unavailable. On a resolution conflict, the frontend refetches the latest data and prompts the reviewer to inspect it.
 
-Live mode polls visible queries every four seconds and invalidates affected data after a successful mutation. It sends same-origin credentials only. Local API access is loopback-only. Authenticated deployments require a same-origin HTTPS frontend and reviewer controls. The API rejects cross-site browser writes. Mock mode shares the same interface and models and uses browser storage. The mock-only scenario and reset functions are local. The backend validates recipients, performs real email operations and owns financial state, scheduling, AI tool execution and observability.
+The live workspace refreshes visible business data periodically and invalidates affected data after a successful mutation. It sends same-origin credentials only. Local API access is loopback-only. Authenticated deployments require a same-origin HTTPS frontend and reviewer controls. The API rejects cross-site browser writes. Mock mode shares the same interface and models and uses browser storage. Preview scenarios use local browser state. API-backed scenarios run in their dedicated database schema. The backend validates recipients, performs real email operations and owns financial state, scheduling, AI tool execution and observability.

@@ -65,6 +65,13 @@ if not config().ledger_api_password.get_secret_value():
 
 @app.middleware("http")
 async def private_response(request, next_handler):
+    if (
+        config().demo
+        and request.method != "GET"
+        and not request.url.path.startswith("/api/demo/")
+        and not request.url.path.endswith("/resolve")
+    ):
+        return JSONResponse({"detail": "Use the isolated scenario controls."}, status_code=409)
     response = await next_handler(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -124,6 +131,38 @@ def health():
             "failedJobs": len(list(session.scalars(select(Job.id).where(Job.state == "failed")))),
             **agent_view(state),
         }
+
+
+@app.get("/api/operations")
+def operations():
+    from .views import operations as overview
+
+    with sessions()() as session:
+        return overview(session)
+
+
+@app.get("/api/runs/{run_id}/verify")
+def verify_run(run_id: str):
+    from .models import Run
+    from .observability import verify_trace
+
+    with sessions()() as session:
+        stored = session.get(Run, run_id)
+        if not stored or not stored.trace_id:
+            raise HTTPException(404, "No trace was recorded for this attempt.")
+        trace_id = stored.trace_id
+    try:
+        return verify_trace(trace_id)
+    except Exception as error:
+        raise HTTPException(503, "The remote trace is currently unavailable.") from error
+
+
+@app.get("/api/runs")
+def agent_runs():
+    from .views import run_views
+
+    with sessions()() as session:
+        return run_views(session)
 
 
 @app.get("/api/invoices")
@@ -270,3 +309,9 @@ def change_agent(operation: Literal["start", "pause"]):
             else:
                 event(session, "agent_paused", "Paused background collections processing.", actor="human")
         return agent_view(state)
+
+
+if config().demo:
+    from .demo import router
+
+    app.include_router(router)

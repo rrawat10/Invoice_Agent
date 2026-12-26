@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('review a dispute, verify the register and history, and confirm payment', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await page.goto('/attention')
   await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible()
   await expect(page.getByLabel('8 open cases')).toBeVisible()
   const detail = page.getByRole('region', { name: 'Case details' })
@@ -33,11 +33,13 @@ test('review a dispute, verify the register and history, and confirm payment', a
 
   await page.getByRole('link', { name: 'Activity' }).click()
   await page.getByRole('searchbox', { name: 'Search activity' }).fill('INV-103')
-  await page.getByLabel('Event actor').selectOption('human')
+  await page.getByLabel('Event actor').click()
+  await page.locator('[role="option"][data-choice="human"]').click()
   await expect(page.locator('.timeline').getByText('Human decision recorded', { exact: true })).toBeVisible()
 
   await page.getByRole('link', { name: /Needs attention/ }).click()
-  await page.getByLabel('Case reason').selectOption('payment_claim')
+  await page.getByLabel('Case reason').click()
+  await page.locator('[role="option"][data-choice="payment_claim"]').click()
   await page.getByRole('searchbox', { name: 'Search cases' }).fill('DEMO-NEFT-104')
   await page.getByRole('button', { name: 'INV-104' }).click()
   await expect(detail.getByText('DEMO-NEFT-104', { exact: true })).toBeVisible()
@@ -51,7 +53,8 @@ test('review a dispute, verify the register and history, and confirm payment', a
 
   await page.getByRole('link', { name: 'All invoices' }).click()
   await expect(page.getByText('₹95,63,580', { exact: true })).toBeVisible()
-  await page.getByLabel('Invoice status').selectOption('paid')
+  await page.getByLabel('Invoice status').click()
+  await page.locator('[role="option"][data-choice="paid"]').click()
   const paidRow = page.getByRole('row').filter({ hasText: 'INV-104' })
   await expect(paidRow.getByText('Paid', { exact: true })).toBeVisible()
   await expect(paidRow.getByText('₹0', { exact: true })).toBeVisible()
@@ -66,7 +69,8 @@ test('change timing, run a scenario, and reset the simulation', async ({ page })
   await page.getByRole('button', { name: 'Save timing' }).click()
   await expect(page.getByText('2m 15s', { exact: true })).toBeVisible()
   await expect(page.getByText('5m 15s', { exact: true })).toBeVisible()
-  await page.getByLabel('Scenario', { exact: true }).selectOption('missed_promise')
+  await page.getByLabel('Scenario', { exact: true }).click()
+  await page.locator('[role="option"][data-choice="missed_promise"]').click()
   await page.getByRole('button', { name: 'Run scenario' }).click()
   await expect(page.getByRole('link', { name: /View simulated invoice/ })).toBeVisible()
   await expect(page.getByLabel('9 open cases')).toBeVisible()
@@ -78,7 +82,7 @@ test('change timing, run a scenario, and reset the simulation', async ({ page })
 
 test('navigate mobile, open a case, resize on desktop, and inspect an invoice', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('/attention')
   await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible()
   await page.getByRole('button', { name: 'INV-103' }).click()
   await expect(page.getByRole('region', { name: 'Case details' })).toBeVisible()
@@ -102,7 +106,7 @@ test('navigate mobile, open a case, resize on desktop, and inspect an invoice', 
   await expect.poll(fits).toBe(true)
 
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/')
+  await page.goto('/attention')
   const separator = page.getByRole('separator', { name: 'Resize review detail panel' })
   await expect(separator).toBeVisible()
   const before = await separator.getAttribute('aria-valuenow')
@@ -119,7 +123,7 @@ test('live API errors remain live and can be retried', async ({ page }) => {
     requests++
     await route.fulfill({ status: 503, json: { detail: 'FastAPI is unavailable in this test.' } })
   })
-  await page.goto('http://127.0.0.1:4174/')
+  await page.goto('http://127.0.0.1:4174/attention')
   await expect(page.getByText('Live mode', { exact: true })).toBeVisible()
   await expect(page.getByText('FastAPI is unavailable in this test.')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Review cases' })).toHaveCount(0)
@@ -132,7 +136,7 @@ test('live API errors remain live and can be retried', async ({ page }) => {
 
 test('closing requires a note and records closure without payment', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/?case=case-INV-118')
+  await page.goto('/attention?case=case-INV-118')
   await page.getByRole('button', { name: 'Close invoice', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Confirm decision' }).click()

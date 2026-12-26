@@ -72,13 +72,8 @@ def read_assignment(directory: Path) -> tuple[list[SourceInvoice], list[dict]]:
                 )
             except (KeyError, TypeError, InvalidOperation, ValueError) as error:
                 raise ValueError(f"Invalid invoice CSV row {number}.") from error
-    if (
-        len(source) != 43
-        or len({item.id for item in source}) != 43
-        or len({item.name for item in source}) != 20
-        or sum(item.amount for item in source) != BASELINE_AMOUNT
-    ):
-        raise ValueError("The import must contain the original 43 invoices, 20 customers and INR 9,888,360.")
+    if not source or len({row.id for row in source}) != len(source):
+        raise ValueError("Supply nonempty invoices with unique identifiers.")
     raw_steps = json.loads((directory / "playbook.json").read_text(encoding="utf-8"))["steps"]
     steps = [Step.model_validate(step) for step in raw_steps]
     if [(step.step, step.day) for step in steps] != [(1, 0), (2, 3), (3, 7)]:
@@ -142,8 +137,10 @@ def read_samples(directory: Path) -> list[Sample]:
     for number, metadata, block in zip(pieces[1::3], pieces[2::3], pieces[3::3], strict=True):
         lines = [line.strip()[1:].lstrip() for line in block.splitlines() if line.strip().startswith(">")]
         samples.append(Sample(int(number), tuple(IDS.findall(metadata)), "\n".join(lines).strip()))
-    if [item.index for item in samples] != list(range(1, 42)) or not all(
-        item.body and item.invoice_ids for item in samples
+    if (
+        not samples
+        or len({item.index for item in samples}) != len(samples)
+        or not all(item.body and item.invoice_ids for item in samples)
     ):
-        raise ValueError("Expected the 41 original numbered sample replies.")
+        raise ValueError("Expected distinct numbered replies with invoice references.")
     return samples
