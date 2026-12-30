@@ -174,23 +174,19 @@ For an authorized Gmail scenario, configure both OAuth accounts and enable deliv
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    UI[React workspace] -->|Same-origin JSON| API[FastAPI]
-    API -->|Reads and reviewer decisions| DB[(PostgreSQL)]
-    Worker[Collection worker] -->|Lease and commit jobs| DB
-    Worker -->|Reminders| Gmail[Gmail API]
-    Gmail -->|Mailbox history and messages| Worker
-    Worker -->|Authorized reply| Agent[LangChain agent]
-    Agent -->|Tool calls| Tools[Scoped read tools]
-    Tools -->|Invoice and thread context| DB
-    Agent <-->|Structured model calls| Gemini[Gemini]
-    Agent -->|Proposed decision| Policy[Application policy]
-    Policy -->|Validate and transact| DB
-    Worker -.->|Masked observations| LF[Langfuse]
-```
+### System design
+
+![Ledger system design showing the dashboard, FastAPI, PostgreSQL, the background worker and Gmail](docs/diagrams/01-Ledger-system.png)
+
+[View full size](docs/diagrams/01-Ledger-system.png) | [Download Excalidraw source](docs/diagrams/01-Ledger-system.excalidraw)
+
+The dashboard uses FastAPI to read invoices and record reviewer decisions. The background worker checks for due reminders, reads Gmail replies and commits the results to PostgreSQL even when the dashboard is closed.
 
 ### AI agent
+
+![Gemini investigation loop with scoped tools, structured decisions and policy checks](docs/diagrams/02-Ledger-agent.png)
+
+[View full size](docs/diagrams/02-Ledger-agent.png) | [Download Excalidraw source](docs/diagrams/02-Ledger-agent.excalidraw)
 
 The [agent](backend/ledger/agent.py) runs once for an inbound job attempt. The intake service resolves the sender, thread and authorized invoice set first. It rejects conflicting account evidence. The model sees the authored reply, local calendar, payment policy, linked invoice snapshots, existing commitments and open reviews.
 
@@ -213,6 +209,24 @@ Ledger reconstructs context from PostgreSQL for each reply. It keeps the current
 - **Decision history** records what changed, when, why and who acted. Agent attempts have their own execution record. Retries remain tied to the original customer message. Version and lease checks protect the transaction.
 
 The context has a fixed scope and bounded history. No vector database, persistent chat transcript or previous model reasoning is needed to reconstruct the next decision.
+
+### Database schema
+
+![PostgreSQL schema showing invoice, message, scheduling, review and audit relationships](docs/diagrams/03-Ledger-database.png)
+
+[View full size](docs/diagrams/03-Ledger-database.png) | [Download Excalidraw source](docs/diagrams/03-Ledger-database.excalidraw)
+
+Each customer can have several invoices. The association table links a message to every invoice it covers. To follow a dispute, start at the invoice, find the linked message and open the review case. The run and activity records show how Ledger reached the decision.
+
+### Validation and guardrails
+
+![How Ledger validates a Gmail reply, limits agent access and routes disputes to a reviewer](docs/diagrams/04-Ledger-guardrails.png)
+
+[View full size](docs/diagrams/04-Ledger-guardrails.png) | [Download Excalidraw source](docs/diagrams/04-Ledger-guardrails.excalidraw)
+
+A customer replies, "I dispute this charge." Ledger verifies which invoices the reply can affect, checks the quoted evidence and confirms the invoice version before it pauses reminders. If the message cannot be matched to a customer, Ledger records the reply for review and leaves the invoices untouched.
+
+The [intake service](backend/ledger/intake.py) establishes invoice scope. The [agent](backend/ledger/agent.py) uses read-only tools. The [policy checks](backend/ledger/policy.py) run inside the [worker transaction](backend/ledger/worker.py).
 
 ### Collection policy
 
