@@ -196,7 +196,7 @@ def test_duplicate_reply_decision_cannot_credit_or_close_an_invoice(web):  # noq
         assert db.get_one(Invoice, "INV-1").balance == 100500
 
 
-def test_inbound_deduction_review_retains_invoice_scope():
+def test_single_open_item_never_expands_scope():
     transfer = "We paid 910 on the fee."
     partial = decision("payment_claim", transfer, claimed_amount=910)
     scope = Intake("m", {"INV-1": 1}, ("INV-1",), {"INV-1": 99000})

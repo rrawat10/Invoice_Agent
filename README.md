@@ -283,6 +283,10 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+## Evaluation
+
+With Gemini 3.8 Flash and prompt v16, the 41-case original suite passed **41/41 in each of three independent runs**. The additional 15-case challenge suite passed **15/15**. See the [evaluation method](docs/evaluation.md) and [additional examples with expected labels](backend/benchmarks/challenge.json).
+
 ## Troubleshooting
 
 | Symptom | What to check |

@@ -37,6 +37,9 @@ def public_case(row, remote):
             for k in ("retrieved", "generations", "reportedUsage", "tools", "latency", "scored", "usd")
         },
     )
+    evidence = record["remote"]
+    if any(v is not None and type(v) not in (bool, int, float) for v in evidence.values()):
+        raise ValueError("Only aggregate observations may leave the private directory.")
     return record
 
 
