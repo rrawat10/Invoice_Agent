@@ -2,15 +2,15 @@
 
 **Invoice follow-up and collections review**
 
-Ledger schedules overdue invoice reminders, reads customer replies in Gmail, and keeps a record of what happens next. Gemini investigates the reply. The backend checks the evidence and enforces the collection policy. A reviewer decides whether a payment has arrived, a dispute is resolved, or an invoice should be closed.
+Ledger streamlines invoice follow-up and collections. It schedules reminders for overdue invoices, processes customer replies through Gmail, and records subsequent actions. Gemini analyzes replies, while the backend validates supporting evidence and enforces collection policy. Reviewers verify payments, resolve disputes, or close invoices.
 
-A customer might say they transferred part of a balance and intend to pay the rest later. Ledger pauses reminders and shows the reviewer the original message, the reported transfer, and the outstanding balance. The customer's statement alone cannot reduce the balance.
+When a customer reports a partial transfer and plans to pay the remainder later, Ledger pauses reminders and presents the original message, reported transfer, and outstanding balance for review. A customer statement alone never changes the invoice balance.
 
 [Run locally](#run-locally) | [Connect Gmail](#connect-gmail) | [AI agent](#ai-agent) | [Memory](#memory) | [Architecture](#architecture) | [Troubleshooting](#troubleshooting)
 
 ## Explore the workspace
 
-For a quick tour with example records, start the frontend from the repository root.
+To explore the workspace with example records, start the frontend from the repository root.
 
 ```sh
 cd frontend
@@ -18,7 +18,7 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the address printed by Vite. The default **Demo mode** keeps changes in browser storage. It works without a database, mailbox or model key.
+Open the URL displayed by Vite. **Demo mode** stores changes in browser storage and requires no database, mailbox, or model key.
 
 | Workspace | What you can do |
 | --- | --- |
@@ -31,24 +31,24 @@ Open the address printed by Vite. The default **Demo mode** keeps changes in bro
 
 ## Run locally
 
-Use **Python 3.12 to 3.14**, [uv](https://docs.astral.sh/uv/), **Node.js 24.15+ (24.x)**, npm and PostgreSQL. The commands use a local PostgreSQL database and a same-origin Vite proxy. The steps below name the working directory for each command.
+Requirements: **Python 3.12–3.14**, [uv](https://docs.astral.sh/uv/), **Node.js 24.15+ (24.x)**, npm, and PostgreSQL. These instructions use a local PostgreSQL database and a same-origin Vite proxy. Each step identifies the working directory for its commands.
 
 ### 1. Prepare PostgreSQL and the backend
 
-If you already have a database, use its connection string. For a new local database, this optional Docker command matches the development defaults in [backend/.env.example](backend/.env.example).
+If a PostgreSQL database is already available, use its connection string. To create a local database, run this optional Docker command, which matches the development defaults in [backend/.env.example](backend/.env.example).
 
 ```sh
 docker run --name ledger-postgres -e POSTGRES_USER=ledger -e POSTGRES_PASSWORD=ledger -e POSTGRES_DB=ledger -p 127.0.0.1:5432:5432 -v ledger-data:/var/lib/postgresql/data -d postgres:17
 ```
 
-The example password is for this loopback container only. Wait for PostgreSQL to accept connections.
+The example password is intended only for this loopback container. Wait until PostgreSQL accepts connections.
 
 ```sh
 cd backend
 uv sync --locked
 ```
 
-Copy `.env.example` to `.env` once. On Windows use `Copy-Item .env.example .env`. On macOS or Linux use `cp -n .env.example .env`. Keep configuration private and use the same settings for the API and worker.
+Create `.env` from `.env.example` if it does not already exist. On Windows, use `Copy-Item .env.example .env`; on macOS or Linux, use `cp -n .env.example .env`. Keep configuration private and use the same settings for the API and worker.
 
 | Backend setting | Purpose |
 | --- | --- |
@@ -63,7 +63,7 @@ Keep the schema outside any exposed Supabase Data API schemas. The worker holds 
 
 ### 2. Load invoice data
 
-Place the private input files outside the repository. Use a directory path rather than a ZIP filename. For an ordinary workspace, run these commands from `backend/`:
+Store private input files outside the repository. Provide a directory path, not a ZIP filename. For a standard workspace, run these commands from `backend/`:
 
 ```sh
 uv run alembic upgrade head
@@ -77,9 +77,9 @@ customer,contact_name,contact_email,invoice_no,invoice_date,due_date,amount_inr
 Example Supplies,River,accounts@example.invalid,INV-1001,2025-01-01,2025-01-31,12500.00
 ```
 
-Use distinct invoice numbers, ISO calendar dates and positive rupee amounts. The playbook supplies reminder subjects and bodies for days 0, 3 and 7. The importer rejects conflicting records and preserves existing collection state.
+Use unique invoice numbers, ISO-formatted dates, and positive rupee amounts. The playbook defines reminder subjects and bodies for days 0, 3, and 7. The importer rejects conflicting records and preserves existing collection state.
 
-Save this example as `playbook.json`:
+Save the following as `playbook.json`:
 
 ```json
 {
@@ -93,14 +93,14 @@ Save this example as `playbook.json`:
 
 The [input reader](backend/ledger/dataset.py) defines all required fields.
 
-To try the scenario workspace with the example invoice, put the following in `sample_replies.md`. You can replace the suggested reply in Settings before submitting it.
+To use the example invoice in the scenario workspace, add the following entry to `sample_replies.md`. Edit the suggested reply in Settings before submitting it, if needed.
 
     1. **INV-1001**
     > We received fewer units than the invoice lists. Can you check the quantity?
 
 ### 3. Start the services
 
-Use separate terminals. The API serves the workspace while the worker checks the mailbox and processes due jobs. The Live mode badge identifies the API connection. Check the delivery setting separately.
+Run each service in a separate terminal. The API serves the workspace; the worker checks the mailbox and processes due jobs. The Live mode indicator confirms the API connection. Verify the delivery setting separately.
 
 **API** from `backend/`:
 
@@ -132,11 +132,11 @@ LEDGER_DEV_PROXY=http://127.0.0.1:8002
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [Ledger](http://127.0.0.1:5173) and check [API health](http://127.0.0.1:8002/api/health). Configure the collection clock in **Settings** and start processing. In **All invoices**, open an overdue invoice and activate its collection cycle. Import alone does not schedule emails. The worker must stay running even when the browser is closed.
+Open [Ledger](http://127.0.0.1:5173) and verify [API health](http://127.0.0.1:8002/api/health). Configure the collection clock in **Settings** and start processing. In **All invoices**, open an overdue invoice and activate its collection cycle. Importing invoices does not schedule reminders; the worker must remain active even when the browser is closed.
 
 ## Connect Gmail
 
-Use two dedicated inboxes you control. One sends reminders and receives replies. The other acts as the customer. Avoid using a personal inbox because Gmail authorization grants read and send access.
+Use two dedicated inboxes under your control: one to send reminders and receive replies, and another to act as the customer. Do not use a personal inbox; Gmail authorization grants read and send access.
 
 1. Enable the Gmail API in Google Cloud. Create a Desktop OAuth client. If the consent app is in testing, add both accounts as test users.
 2. Save the downloaded client JSON at `.ledger-private/client_secret.json` in the repository root. The token paths in `backend/.env` are relative to the backend directory.
@@ -148,13 +148,13 @@ uv run python -m ledger.cli authorize agent
 uv run python -m ledger.cli authorize customer
 ```
 
-For manual replies, authorize the agent mailbox and reply in the customer inbox yourself. Authorize the customer account for the built-in reply control. Ledger verifies the mailbox identity before saving the token.
+For manual replies, authorize the agent mailbox and reply from the customer inbox. To use the built-in reply control, authorize the customer account as well. Ledger verifies the mailbox identity before saving its token.
 
-To send real reminders, set `OUTBOUND_EMAIL_ENABLED=true` in the intended workspace, restart its API and worker, then check **Settings / Mailbox integration** and **Safety controls**. Activate an invoice for the authorized recipient. Reply in that Gmail thread. Gmail can accept a message that subsequently lands in Spam. Verify the receiving mailbox before retrying. Pause processing when finished, restore `OUTBOUND_EMAIL_ENABLED=false` and restart both processes.
+To enable live reminder delivery, set `OUTBOUND_EMAIL_ENABLED=true` in the intended workspace and restart the API and worker. Verify **Settings / Mailbox integration** and **Safety controls**, then activate an invoice for the authorized recipient. Reply in the corresponding Gmail thread. Gmail may accept a message that is later delivered to Spam; verify the recipient's mailbox before retrying. When testing is complete, pause processing, restore `OUTBOUND_EMAIL_ENABLED=false`, and restart both services.
 
 ## Try an isolated scenario
 
-For a complete reply cycle without changing the main register, use a fresh schema. Set the following in the backend environment **before** applying migrations. Use the same environment in the API and worker terminals. Pause and stop the ordinary services first if you want to reuse their ports.
+To test a complete reply cycle without affecting the main register, use a fresh schema. Set the following values in the backend environment **before** applying migrations, and use the same environment for the API and worker. Stop the standard services first if their ports will be reused.
 
 ```dotenv
 LEDGER_SCHEMA=ledger_demo_walkthrough
@@ -162,15 +162,15 @@ DEMO_DIRECTORY=/absolute/path/to/input-directory
 OUTBOUND_EMAIL_ENABLED=false
 ```
 
-Supply `invoices.csv`, `playbook.json` and `sample_replies.md` in that directory. Set the agent, customer and authorized recipient addresses as described above. The directory is read by the backend. Keep it outside the public frontend. Set the Gemini key even for local replies.
+Place `invoices.csv`, `playbook.json`, and `sample_replies.md` in that directory. Configure the agent, customer, and authorized recipient addresses as described above. The backend reads this directory; keep it outside the public frontend. A Gemini key is required, including for local replies.
 
-1. Run `uv run alembic upgrade head` for the fresh schema. Skip the ordinary invoice import. Launch the API, worker and live frontend as above.
-2. In **Settings / Scenarios**, choose a reply and inspect the selected invoices. Set the collection clock and click **Start scenario**. The workspace imports only the relevant records.
-3. After the initial reminder appears, edit the reply or write a new one. Choose **Submit local reply** to process it without Gmail. This still calls Gemini and uses the same policy and database.
-4. Inspect **Activity / Agent runs** and the resulting invoice or human review. Leave the scenario running to see a scheduled deadline. The accelerated clock affects business dates and job deadlines. Delivery receipts and worker leases use real time.
-5. Pause before resetting. Reset clears only that isolated workspace. Delivered messages stay in Gmail.
+1. Run `uv run alembic upgrade head` to create the fresh schema. Skip the standard invoice import, then start the API, worker, and live frontend as described above.
+2. In **Settings / Scenarios**, select a reply and review the included invoices. Configure the collection clock and select **Start scenario**. The workspace imports only the relevant records.
+3. After the initial reminder appears, edit the reply or compose a new one. Select **Submit local reply** to process it without Gmail. Gemini and the same policy checks are still used.
+4. Review **Activity / Agent runs** and the resulting invoice status or review case. Leave the scenario running to observe a scheduled deadline. The accelerated clock applies to business dates and job deadlines; delivery receipts and worker leases use real time.
+5. Pause processing before resetting. Reset affects only the isolated workspace; messages already delivered remain in Gmail.
 
-For an authorized Gmail scenario, configure both OAuth accounts and enable delivery in a separate `ledger_demo_` schema. Confirm the reminder and customer reply in the UI. Scheduled follow-ups may send until the scenario is paused or the policy stops them. Never reuse a normal workspace schema for reset.
+For a Gmail-based scenario, configure both OAuth accounts and enable delivery in a separate `ledger_demo_` schema. Verify the reminder and customer reply in the interface. Scheduled follow-ups may be sent until the scenario is paused or collection policy stops them. Do not reset a standard workspace schema.
 
 ## Architecture
 
@@ -180,7 +180,7 @@ For an authorized Gmail scenario, configure both OAuth accounts and enable deliv
 
 [View full size](docs/diagrams/01-Ledger-system.png) | [Download Excalidraw source](docs/diagrams/01-Ledger-system.excalidraw)
 
-The dashboard uses FastAPI to read invoices and record reviewer decisions. The background worker checks for due reminders, reads Gmail replies and commits the results to PostgreSQL even when the dashboard is closed.
+The dashboard uses FastAPI to retrieve invoices and record reviewer decisions. The background worker checks for due reminders, reads Gmail replies, and commits results to PostgreSQL independently of the dashboard.
 
 ### AI agent
 
@@ -188,9 +188,9 @@ The dashboard uses FastAPI to read invoices and record reviewer decisions. The b
 
 [View full size](docs/diagrams/02-Ledger-agent.png) | [Download Excalidraw source](docs/diagrams/02-Ledger-agent.excalidraw)
 
-The [agent](backend/ledger/agent.py) runs once for an inbound job attempt. The intake service resolves the sender, thread and authorized invoice set first. It rejects conflicting account evidence. The model sees the authored reply, local calendar, payment policy, linked invoice snapshots, existing commitments and open reviews.
+The [agent](backend/ledger/agent.py) runs once per inbound job attempt. The intake service first resolves the sender, thread, and authorized invoice set, rejecting conflicting account evidence. The model receives the authored reply, local calendar, payment policy, linked invoice snapshots, existing commitments, and open reviews.
 
-Gemini can respond immediately or request more information. A LangChain agent loop feeds tool results into subsequent model calls. Call limits bound the investigation. The final `Decision` is a validated list of proposals with invoice IDs, quoted evidence, rationale and applicable financial fields. Separate proposals allow a customer to report a transfer and raise a dispute in one reply.
+Gemini can return a decision immediately or request additional information. A LangChain agent loop supplies tool results to subsequent model calls, with call limits bounding each investigation. The resulting `Decision` contains validated proposals with invoice IDs, quoted evidence, rationale, and applicable financial fields. Separate proposals allow a single reply to report a transfer and raise a dispute.
 
 | Read-only tool | What it provides |
 | --- | --- |
@@ -198,17 +198,17 @@ Gemini can respond immediately or request more information. A LangChain agent lo
 | `inspect_thread` | Recent authored messages for the invoice. Defaults to the current Gmail thread and can expand to known threads for the same invoice. |
 | `inspect_activity` | Recent invoice events, including earlier collection actions and state changes. |
 
-Each tool checks the authorized scope before retrieval. The thread tool returns up to four messages. The activity tool returns up to six events. The model has no Gmail send tool, recipient editor, arbitrary SQL access or balance mutation tool. Email and history are untrusted evidence. The [policy layer](backend/ledger/policy.py) checks quotations, invoice ownership, current versions, dates, amounts and allowed transitions before committing changes.
+Each tool verifies the authorized scope before retrieval. The thread tool returns up to four messages; the activity tool returns up to six events. The model cannot send Gmail, edit recipients, access arbitrary SQL, or mutate balances. Email and message history are treated as untrusted evidence. Before committing changes, the [policy layer](backend/ledger/policy.py) validates quotations, invoice ownership, record versions, dates, amounts, and permitted state transitions.
 
 ### Memory
 
-Ledger reconstructs context from PostgreSQL for each reply. It keeps the current agent conversation in memory only for that investigation.
+Ledger reconstructs context from PostgreSQL for each reply and retains the agent conversation in memory only for the duration of that investigation.
 
 - **Conversation history** connects Gmail messages to invoice records through a many-to-many association. A single email can address multiple invoices.
 - **Business state** includes outstanding balances, promises, review cases, communication holds and scheduled jobs. This is the authoritative record across restarts.
 - **Decision history** records what changed, when, why and who acted. Agent attempts have their own execution record. Retries remain tied to the original customer message. Version and lease checks protect the transaction.
 
-The context has a fixed scope and bounded history. No vector database, persistent chat transcript or previous model reasoning is needed to reconstruct the next decision.
+Context scope and history are bounded. Reconstructing a decision does not require a vector database, persistent chat transcript, or prior model reasoning.
 
 ### Database schema
 
@@ -216,7 +216,7 @@ The context has a fixed scope and bounded history. No vector database, persisten
 
 [View full size](docs/diagrams/03-Ledger-database.png) | [Download Excalidraw source](docs/diagrams/03-Ledger-database.excalidraw)
 
-Each customer can have several invoices. The association table links a message to every invoice it covers. To follow a dispute, start at the invoice, find the linked message and open the review case. The run and activity records show how Ledger reached the decision.
+Each customer may have multiple invoices. The association table links each message to the invoices it concerns. To review a dispute, open the invoice, inspect its linked message, and view the associated review case. Run and activity records document how Ledger reached its decision.
 
 ### Validation and guardrails
 
@@ -224,7 +224,7 @@ Each customer can have several invoices. The association table links a message t
 
 [View full size](docs/diagrams/04-Ledger-guardrails.png) | [Download Excalidraw source](docs/diagrams/04-Ledger-guardrails.excalidraw)
 
-A customer replies, "I dispute this charge." Ledger verifies which invoices the reply can affect, checks the quoted evidence and confirms the invoice version before it pauses reminders. If the message cannot be matched to a customer, Ledger records the reply for review and leaves the invoices untouched.
+When a customer disputes a charge, Ledger verifies which invoices the reply may affect, validates the quoted evidence, and checks the invoice version before pausing reminders. If Ledger cannot match a message to a customer, it records the reply for review and leaves invoices unchanged.
 
 The [intake service](backend/ledger/intake.py) establishes invoice scope. The [agent](backend/ledger/agent.py) uses read-only tools. The [policy checks](backend/ledger/policy.py) run inside the [worker transaction](backend/ledger/worker.py).
 
@@ -239,31 +239,31 @@ The [intake service](backend/ledger/intake.py) establishes invoice scope. The [a
 | Reply provides an update without a financial action | Record the reply and continue the applicable schedule. | Inspect the conversation if follow-up is needed. |
 | No reply arrives | Escalate after the collection sequence and grace period. | Resume collection or close with a note. |
 
-A payment claim alone never records a receipt. Partial, disputed and unallocated payments require reconciliation. Review actions use record versions so a stale tab cannot apply an outdated choice.
+A payment claim alone does not record a receipt. Partial, disputed, or unallocated payments require reconciliation. Version checks prevent outdated review actions from being applied.
 
 ### Backend and reliability
 
 [FastAPI](backend/ledger/api.py) exposes invoices, conversations, cases, activity, settings and operational status. SQLAlchemy manages transactions, Alembic handles migrations and PostgreSQL stores the job queue alongside business data.
 
-The [worker](backend/ledger/worker.py) owns a schema-specific advisory lock. Due jobs use expiring leases and locked rows. A new collection cycle invalidates old jobs. The worker checks current state before sending, prioritizes replies and protects the scope of an in-flight investigation. Gmail and Gemini calls run outside the financial write transaction.
+The [worker](backend/ledger/worker.py) uses a schema-specific advisory lock. Due jobs use expiring leases and locked rows, and a new collection cycle invalidates earlier jobs. Before sending, the worker verifies current state, prioritizes replies, and protects the scope of in-flight investigations. Gmail and Gemini calls run outside financial write transactions.
 
-[Mailbox synchronization](backend/ledger/gmail.py) uses Gmail history cursors, authenticated sender checks, thread references and provider message IDs. When Gmail reports an expired cursor, Ledger can recover from a bounded search. A reply in Spam must pass authentication and reference the authorized reminder in its original thread. An uncertain send is reconciled by its message identifier before another delivery is considered.
+[Mailbox synchronization](backend/ledger/gmail.py) uses Gmail history cursors, sender authentication, thread references, and provider message IDs. If Gmail reports an expired cursor, Ledger can recover through a bounded search. Replies in Spam must pass authentication and reference the authorized reminder in its original thread. Before retrying an uncertain send, Ledger reconciles it using the provider message ID.
 
 ### Frontend
 
-The [React and TypeScript frontend](frontend/src) uses React Router for navigation, TanStack Query for server data, React Hook Form and Zod for inputs, and Radix components for accessible dialogs and controls. The data adapter selects the browser preview or HTTP API at startup.
+The [React and TypeScript frontend](frontend/src) uses React Router for navigation, TanStack Query for server data, React Hook Form and Zod for input validation, and Radix components for accessible dialogs and controls. At startup, the data adapter selects either the browser preview or HTTP API.
 
-Open an invoice to inspect its conversation, promises and history. The review panel shows the source message alongside the proposed interpretation. The server supplies the available actions. After a decision the workspace refreshes the affected records. Activity lists business events, while **Agent runs** exposes the execution behind a reply.
+Invoice detail pages show conversations, payment commitments, and history. The review panel presents the source message alongside the proposed interpretation. Available actions are supplied by the server, and affected records refresh after a decision. **Activity** lists business events; **Agent runs** shows the processing steps for a reply.
 
 ### Observability and privacy
 
-The worker records run attempts, model and tool usage, policy outcomes and timestamps in PostgreSQL. Langfuse can receive a matching trace with nested observations. Tool identifiers are hashed and trace content is restricted to operational fields. Gemini receives the authorized reply context required to reason about the case. Gemini calls can incur provider charges even when email delivery is disabled.
+The worker records run attempts, model and tool usage, policy outcomes, and timestamps in PostgreSQL. Langfuse can receive a corresponding trace with nested observations. Tool identifiers are hashed, and trace content is limited to operational fields. Gemini receives the authorized reply context required to analyze a case. Model calls may incur provider charges even when email delivery is disabled.
 
-Keep backend credentials, OAuth files, token caches and private source files outside version control. Never put a secret in a `VITE_` variable. Keep the loopback services private. A hosted workspace needs HTTPS, authenticated access, a trusted proxy and appropriate authorization for each reviewer.
+Keep backend credentials, OAuth files, token caches, and private source files outside version control. Do not place secrets in `VITE_` variables. Keep loopback services private. Hosted deployments require HTTPS, authenticated access, a trusted proxy, and appropriate reviewer authorization.
 
 ## Development
 
-Run backend checks from `backend/`. Use a disposable loopback PostgreSQL database for database-backed tests via `LEDGER_TEST_DATABASE_URL`. Leave delivery disabled.
+Run backend checks from `backend/`. Set `LEDGER_TEST_DATABASE_URL` to a disposable loopback PostgreSQL database for database-backed tests. Keep email delivery disabled.
 
 ```sh
 uv run ruff check .
@@ -285,7 +285,7 @@ npm run test:e2e
 
 ## Evaluation
 
-With Gemini 3.8 Flash and prompt v16, the 41-case original suite passed **41/41 in each of three independent runs**. The additional 15-case challenge suite passed **15/15**. See the [evaluation method](docs/evaluation.md) and [additional examples with expected labels](backend/benchmarks/challenge.json).
+Gemini 3.8 Flash passed the 41-case original suite **41/41 in each of three independent runs** and the additional 15-case challenge suite **15/15**. See the [evaluation method](docs/evaluation.md) and [additional examples with expected labels](backend/benchmarks/challenge.json).
 
 ## Troubleshooting
 
