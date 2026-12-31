@@ -1,0 +1,27 @@
+[
+  [
+    "Your lab billed us twice for the same test. We cannot accept both charges until this is corrected.",
+    [
+      "0:dispute"
+    ]
+  ],
+  [
+    "Our cash desk has confirmed the full payment will be made three calendar days from today.",
+    [
+      "0:promise:full:3"
+    ]
+  ],
+  [
+    "The cheque signatory is on leave. We are checking alternative arrangements, but cannot give a payment date.",
+    [
+      "0:other"
+    ]
+  ],
+  [
+    "Please arrange for your team to check the bank. Yesterday our cashier sent INR 2475 for INV-8101 and INR 6010 for INV-8102 in two separate transfers.",
+    [
+      "0:payment_claim:2475:-1",
+      "1:payment_claim:6010:-1"
+    ]
+  ]
+]

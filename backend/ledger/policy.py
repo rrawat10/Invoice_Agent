@@ -1,7 +1,7 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -81,8 +81,13 @@ class Commitment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     due_date: date
     amount: Decimal | None = Field(default=None, gt=0, le=Decimal("1000000000"), decimal_places=2)
-    full_balance: bool = False
-    remaining_balance: bool = False
+    full_balance: bool = Field(
+        default=False, description="One payment covering the whole invoice. Omit amount."
+    )
+    remaining_balance: bool = Field(
+        default=False,
+        description="Final residual after earlier explicit installments. Omit amount and full_balance.",
+    )
 
     @model_validator(mode="after")
     def one_amount_source(self):
@@ -93,18 +98,64 @@ class Commitment(BaseModel):
 
 class Proposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    invoice_ids: list[str] = Field(min_length=1, max_length=12)
+    invoice_ids: list[str] = Field(
+        min_length=1,
+        max_length=12,
+        description="Exact authorized IDs. A single pooled payment lists every covered invoice once.",
+    )
     kind: Literal["payment_claim", "dispute", "promise", "other", "stop", "contact_change", "ambiguous"]
+    uncertainty: Literal["condition", "timing", "calendar", "scope", "allocation"] | None = Field(
+        default=None,
+        description="An unresolved financial term. Omit for routine missing details, an ordinary claim or a firm deadline.",
+    )
+    allocation: Literal["single", "itemized", "pooled"] | None = Field(
+        default=None,
+        description="Payment scope, independent of the reminder thread. Pooled if the total has no split across an account.",
+    )
+    routing: Literal["retire", "coordinate"] | None = Field(
+        default=None,
+        description="Contact changes only: retire the obsolete channel or request coordination with a responsible party.",
+    )
     evidence: str = Field(min_length=2, max_length=600)
     rationale: str = Field(min_length=2, max_length=500)
-    installments: list[Commitment] = Field(default_factory=list, max_length=4)
-    partial_claim: bool = False
-    claimed_amount: Decimal | None = Field(default=None, gt=0, le=Decimal("1000000000"), decimal_places=2)
-    claimed_date: date | None = None
+    installments: list[Commitment] = Field(
+        default_factory=list,
+        max_length=4,
+        description="All firm deadlines for this plan, earliest first. Omit on other actions.",
+    )
+    attribution: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=160,
+        description="Quote only the customer's own phrase explicitly directing this payment at the current item or specific reminder. Leave blank for inferred thread scope or general account transfers.",
+    )
+    partial_claim: bool = Field(
+        default=False,
+        description="Has the customer reported a short payment or an explicit outstanding residual?",
+    )
+    claimed_amount: Decimal | None = Field(
+        default=None,
+        description="INR transfer amount only. Never infer it from a reference, date or the outstanding balance.",
+        gt=0,
+        le=Decimal("1000000000"),
+        decimal_places=2,
+    )
+    claimed_date: date | None = Field(
+        default=None,
+        description="Date the transfer occurred, YYYY-MM-DD. Required for dated transfers including relative terms. A bank reference alone provides no date.",
+    )
     payment_reference: str | None = Field(default=None, max_length=100)
 
     @model_validator(mode="after")
     def supported_fields(self):
+        if self.attribution:
+            phrase = " ".join(self.attribution.casefold().split())
+            if self.kind != "payment_claim" or phrase not in " ".join(self.evidence.casefold().split()):
+                raise ValueError("An allocation must quote the payer and refer to the payment evidence.")
+        if self.allocation and self.kind != "payment_claim":
+            raise ValueError("Allocation applies only to a reported transfer.")
+        if self.routing and self.kind != "contact_change":
+            raise ValueError("Routing applies only to a new contact.")
         if (self.kind == "promise") != bool(self.installments):
             raise ValueError("A promise requires one or more explicit commitments.")
         if self.kind != "payment_claim" and (
@@ -115,12 +166,64 @@ class Proposal(BaseModel):
             )
         ):
             raise ValueError("Payment claim details require a payment claim.")
+        if self.kind == "promise" and self.uncertainty not in (None, "calendar"):
+            raise ValueError("Keep only the dated commitment; report loose or conditional terms separately.")
+        if self.kind == "payment_claim" and self.allocation == "itemized" and len(self.invoice_ids) != 1:
+            raise ValueError("Report distinct allocated amounts as distinct single-invoice proposals.")
+        if self.allocation == "pooled" and self.uncertainty is None:
+            self.uncertainty = "allocation"
+        if self.uncertainty == "allocation" and self.kind == "payment_claim":
+            self.allocation = "pooled"
+        if self.kind == "payment_claim" and self.uncertainty and self.uncertainty != "allocation":
+            raise ValueError(
+                "Keep a payment report for reconciliation. Only a pooled allocation has uncertain scope."
+            )
+        if self.claimed_amount is not None:
+            values = {Decimal(n.replace(",", "")) for n in AMOUNTS.findall(self.evidence)}
+            if self.claimed_amount not in values:
+                raise ValueError("Claimed amount must occur in the quotation. Omit an unstated amount.")
         return self
 
 
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    proposals: list[Proposal] = Field(max_length=12)
+    proposals: list[Proposal] = Field(min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def consistent_settlement(self):
+        claimed = {key for p in self.proposals if p.kind == "payment_claim" for key in p.invoice_ids}
+        for action in self.proposals:
+            if action.kind == "promise" and claimed.intersection(action.invoice_ids):
+                raise ValueError(
+                    "Reconcile a reported transfer first. Preserve the proposed residual schedule in the claim rationale."
+                )
+        return self
+
+    def actions(self) -> list[Proposal]:
+        """Retain qualifications alongside their underlying business actions."""
+        actions = list(self.proposals)
+        existing = {(p.kind, tuple(sorted(p.invoice_ids))) for p in self.proposals}
+        for item in self.proposals:
+            if item.routing:
+                extra = "stop" if item.routing == "retire" else "other"
+                explanation = item.rationale
+            elif item.uncertainty and item.kind in {"other", "payment_claim", "promise"}:
+                extra = "ambiguous"
+                explanation = f"Unresolved {item.uncertainty}. {item.rationale}"[:500]
+            else:
+                continue
+            key = (extra, tuple(sorted(item.invoice_ids)))
+            if key not in existing:
+                actions.append(
+                    Proposal(
+                        invoice_ids=item.invoice_ids,
+                        kind=extra,
+                        evidence=item.evidence,
+                        rationale=explanation,
+                    )
+                )
+                existing.add(key)
+        return actions
 
 
 @dataclass(frozen=True)
@@ -128,6 +231,41 @@ class Intake:
     message_id: str
     versions: dict[str, int]
     authoritative_ids: tuple[str, ...] = ()
+    open_balances: dict[str, int] = field(default_factory=dict)
+
+
+def reconcile_scope(intake: Intake, decision: Decision) -> Decision:
+    """Flag unmatched account funds without apportioning or crediting balances."""
+    from .gmail import IDS
+
+    claims = [p for p in decision.proposals if p.kind == "payment_claim"]
+    balances = intake.open_balances
+    if len(claims) != 1 or len(balances) < 2:
+        return decision
+    claim = claims[0]
+    if (
+        len(claim.invoice_ids) != 1
+        or set(claim.invoice_ids) != set(intake.authoritative_ids)
+        or not claim.claimed_amount
+        or IDS.search(claim.evidence)
+        or (claim.attribution and claim.allocation != "pooled")
+    ):
+        return decision
+    balance = balances.get(claim.invoice_ids[0])
+    amount = minor(claim.claimed_amount)
+    if not balance or balance == amount:
+        return decision
+    # An exact, expressly quoted percentage deduction can reconcile a net receipt.
+    for rate in re.findall(r"(?<![\w.])(\d{1,2}(?:\.\d{1,2})?)\s*%", claim.evidence):
+        net = Decimal(balance) * (100 - Decimal(rate)) / 100
+        if net.quantize(Decimal("1"), rounding=ROUND_HALF_UP) == amount:
+            return decision
+    if not balances.keys() <= intake.versions.keys():
+        raise PolicyError("The account changed while reconciling a receipt.", 409)
+    flagged = claim.model_copy(
+        update={"invoice_ids": sorted(balances), "allocation": "pooled", "uncertainty": "allocation"}
+    )
+    return Decision(proposals=[flagged if a is claim else a for a in decision.proposals])
 
 
 def minor(amount: Decimal) -> int:
@@ -242,10 +380,10 @@ def open_case(
             additions.append({"label": "Additional source", "value": message.id})
         fields = [*case.extracted, *additions, *(extracted or [])]
         important = {}
-        for field in fields:
-            if field["label"] in (REVIEW_PAYMENT_BLOCKS | {"Communication hold"}):
-                important[field["label"]] = field
-        evidence = [field for field in fields if field["label"] not in important][-18:]
+        for item in fields:
+            if item["label"] in (REVIEW_PAYMENT_BLOCKS | {"Communication hold"}):
+                important[item["label"]] = item
+        evidence = [item for item in fields if item["label"] not in important][-18:]
         case.extracted = [*important.values(), *evidence]
         case.version += 1
         event(
@@ -382,10 +520,15 @@ def apply_decision(
     requested = {invoice_id for proposal in decision.proposals for invoice_id in proposal.invoice_ids}
     if not requested <= intake.versions.keys():
         raise PolicyError("Agent requested an invoice outside the verified scope.")
+    seen = set()
     for proposal in decision.proposals:
         evidence = " ".join(proposal.evidence.split()).casefold()
         if not evidence or evidence not in " ".join(authored(source.body).split()).casefold():
             raise PolicyError("Agent proposed an action without a verbatim customer quotation.")
+        key = (tuple(sorted(proposal.invoice_ids)), proposal.kind, evidence)
+        if key in seen:
+            raise PolicyError("Duplicate proposal for the same evidence.")
+        seen.add(key)
         if len(set(proposal.invoice_ids)) != len(proposal.invoice_ids):
             raise PolicyError("Agent returned duplicate invoice references.")
     # A vague reference cannot by itself put a different account item on hold.
@@ -455,6 +598,20 @@ def apply_proposal(
         return
     grounded_amounts = {minor(Decimal(value.replace(",", ""))) for value in AMOUNTS.findall(p.evidence)}
     if p.kind == "promise":
+        if session.scalar(
+            select(Case.id).where(
+                Case.invoice_id == invoice.id, Case.reason == "payment_claim", Case.resolved_at.is_(None)
+            )
+        ):
+            event(
+                session,
+                "decision_recorded",
+                "Kept the proposed schedule for human review.",
+                invoice=invoice,
+                reason=p.rationale,
+                run_id=run_id,
+            )
+            return
         existing = active_promises(session, invoice.id)
         existing_total = sum(item.amount for item in existing)
         explicit_total = sum(minor(item.amount) for item in p.installments if item.amount is not None)
@@ -496,9 +653,19 @@ def apply_proposal(
             event(
                 session,
                 "agent_operation_failed",
-                "Ignored an unsupported payment commitment.",
+                "Sent an unsupported payment commitment for review.",
                 invoice=invoice,
                 reason="The date, amount or allocation did not satisfy policy.",
+                run_id=run_id,
+            )
+            open_case(
+                session,
+                invoice,
+                "dispute",
+                "Verify the commitment before resuming reminders.",
+                clock,
+                message=source,
+                extracted=[{"label": "Customer quotation", "value": p.evidence}],
                 run_id=run_id,
             )
             return
@@ -539,6 +706,10 @@ def apply_proposal(
     fields = [{"label": "Customer quotation", "value": p.evidence}]
     rationale = p.rationale
     if p.kind == "payment_claim":
+        if (len(p.invoice_ids) > 1 or p.allocation == "pooled") and p.claimed_amount is None:
+            fields.append(
+                {"label": "Unallocated claim", "value": "Verify each invoice allocation before settlement."}
+            )
         if p.claimed_amount is not None:
             value = minor(p.claimed_amount)
             label = (
@@ -546,7 +717,7 @@ def apply_proposal(
                 if value not in grounded_amounts
                 else (
                     "Unallocated claim"
-                    if len(p.invoice_ids) > 1
+                    if len(p.invoice_ids) > 1 or p.allocation == "pooled"
                     else (
                         "Partial claim"
                         if value < invoice.balance
@@ -557,10 +728,7 @@ def apply_proposal(
                 )
             )
             fields.append({"label": label, "value": str(p.claimed_amount)})
-        elif len(p.invoice_ids) > 1:
-            fields.append(
-                {"label": "Unallocated claim", "value": "The reply did not identify individual amounts."}
-            )
+
         elif p.partial_claim:
             fields.append({"label": "Partial claim", "value": "The full balance is not claimed as received."})
         if p.partial_claim and not any(field["label"] == "Partial claim" for field in fields):

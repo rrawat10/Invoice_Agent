@@ -46,3 +46,8 @@ local.env
 oauth*.json
 *credentials*.json
 *.crt
+
+# Local live evaluation reports and private trace handles
+backend/benchmarks/private/
+*.traces
+ledger_eval_*.jsonl

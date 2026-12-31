@@ -18,6 +18,7 @@ from .models import Association, Delivery, Invoice, Job, Message, Run, Runtime, 
 from .observability import client, correlation, record, span, trace_link
 from .policy import (
     TERMINAL,
+    Decision,
     PolicyError,
     active_promises,
     apply_decision,
@@ -93,7 +94,7 @@ def retry(job: Job, clock, delay: int = 12) -> None:
     job.due_at = clock + timedelta(seconds=delay)
 
 
-def process_reply(job: Job, clock, model=None) -> None:
+def process_reply(job: Job, clock, model=None) -> Decision | None:
     with sessions()() as session, session.begin():
         source = session.scalar(
             select(Message)
@@ -114,7 +115,13 @@ def process_reply(job: Job, clock, model=None) -> None:
         session.flush()
         event(session, "agent_run_started", "Started investigating an inbound reply.", run_id=run.id)
     usage = {"generations": [], "tools": [], "promptVersion": PROMPT_VERSION}
-    usage["mode"] = "demo" if config().demo else "live"
+    usage["mode"] = (
+        "evaluation"
+        if config().ledger_schema.startswith("ledger_eval_")
+        else "demo"
+        if config().demo
+        else "live"
+    )
     usage["attempt"] = job.attempts
     usage["localInjection"] = config().demo and source.rfc_id is None
     usage["timing"] = {
@@ -180,6 +187,7 @@ def process_reply(job: Job, clock, model=None) -> None:
                 },
                 metadata={"validated": True, "actions": [proposal.kind for proposal in decision.proposals]},
             )
+            return decision
         except Exception as error:
             record(
                 observation, level="ERROR", status_message=type(error).__name__, output={"committed": False}

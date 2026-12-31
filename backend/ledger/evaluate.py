@@ -75,6 +75,7 @@ EXPECTED_FIRST_DAY = {
     41: "2026-12-28",
 }
 EXPECTED_EXPLICIT_FIRST_AMOUNT = {8: 2_000_000, 41: 5_000_000}
+REPORTED_AMOUNTS = {19: 40670, 21: 200000, 32: 167610}
 TIME = datetime(2026, 12, 23, 6, 30, tzinfo=UTC)
 
 
@@ -142,7 +143,7 @@ def check_result(session, entry, decision, before, initial, source):
     if entry.index in {5, 28}:
         checks["reference"] = any(p.payment_reference and p.payment_reference in source.body for p in claims)
     if entry.index in {19, 21, 32}:
-        amount = {19: 40670, 21: 200000, 32: 167610}[entry.index]
+        amount = REPORTED_AMOUNTS[entry.index]
         checks["claim_amount"] = bool(claims) and all(p.claimed_amount == amount for p in claims)
         checks["partial_review"] = all(
             any(field["label"] in {"Partial claim", "Unallocated claim"} for field in c.extracted)

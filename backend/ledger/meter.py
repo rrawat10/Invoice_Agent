@@ -1,6 +1,7 @@
 """One record per provider attempt. Store only counters and controlled labels."""
 
 from contextvars import ContextVar
+from datetime import UTC, datetime
 from time import monotonic
 
 from langchain.agents.middleware import wrap_tool_call
@@ -27,6 +28,9 @@ def account(entry, usage):
         return
     entry.update(input=inputs, output=outputs, cached=cached, reasoning=reasoning)
     rates = PRICES.get(entry["model"])
+    if entry["model"] == "gemini-3.8-flash":
+        # Standard per-million token pricing changes on 1 January 2027 (UTC).
+        rates = (0.75, 3.75, 0.075) if datetime.now(UTC).year < 2027 else (1.50, 7.50, 0.15)
     if rates:
         entry["ratesPerMillion"] = list(rates)
         entry["estimatedUsd"] = round(
